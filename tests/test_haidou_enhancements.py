@@ -253,6 +253,17 @@ class TestCounterAndPurchaseProgress(unittest.TestCase):
         self.assertTrue(any("成套方案" in ln for ln in lines))
         self.assertTrue(any("select_plan:plan-1" in ln for ln in lines))
 
+    def test_resolve_data_sources_priority(self):
+        from lolhex.data.public import DATA_SOURCES, MIRROR_RAW_BASE, resolve_data_sources
+
+        default_list = resolve_data_sources()
+        self.assertEqual(default_list[0], MIRROR_RAW_BASE.rstrip("/"))
+        self.assertIn(DATA_SOURCES[0].rstrip("/"), default_list)
+
+        custom_list = resolve_data_sources("https://cdn.example.com/aramhex-data/")
+        self.assertEqual(custom_list[0], "https://cdn.example.com/aramhex-data")
+        self.assertEqual(custom_list[1], MIRROR_RAW_BASE.rstrip("/"))
+
 
 class TestDiagnosticsAndSettings(unittest.TestCase):
     def test_ocr_runtime_preflight_structure(self):

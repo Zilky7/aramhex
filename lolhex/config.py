@@ -224,6 +224,8 @@ class Settings:
     lcu_auto_accept_delay: float = 1.0
     # 可选手动配置的英雄联盟安装目录（用于 LCU 凭证发现兜底）。
     lcu_league_path: str = ""
+    # 可选自定义统计数据源地址（如自建 GitHub 镜像 raw 地址或 CDN/OSS，留空则自动按镜像→上游回退）。
+    data_source_url: str = ""
     # 玩家自己在设置里改过的项（1.1.1）：云控改默认值时不碰这些（见 cloudsettings.py）
     user_set: list = field(default_factory=list)
     extra: dict = field(default_factory=dict)
@@ -325,6 +327,8 @@ class Settings:
             s.lcu_auto_accept_delay = 1.0
         if not isinstance(s.lcu_league_path, str):
             s.lcu_league_path = ""
+        if not isinstance(s.data_source_url, str):
+            s.data_source_url = ""
         if broken:
             # 实在读不懂：原文件留个备份，后面照常写新的；用户在里面关没关匿名统计看不出来，这次就当关了，
             # 能从原文里找到 "send_usage": true/false 就照它的

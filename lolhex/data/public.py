@@ -28,7 +28,7 @@ from urllib.parse import unquote
 
 import requests
 
-from .. import DATA_REPO, cloud, official
+from .. import DATA_REPO, MIRROR_DATA_REPO, cloud, official
 from . import http
 from .store import DataStore, _read
 
@@ -50,7 +50,22 @@ EQUIPMENT_BANDS = ("high",)
 ALL_LABEL = "全体"
 BUNDLED_DIR = Path(__file__).with_name("bundled")
 RAW_BASE = f"https://raw.githubusercontent.com/{DATA_REPO}/main"
+MIRROR_RAW_BASE = f"https://raw.githubusercontent.com/{MIRROR_DATA_REPO}/main"
 DATA_SOURCES: list[str] = [RAW_BASE]
+
+
+def resolve_data_sources(custom_url: str = "", *, include_mirror: bool = True) -> list[str]:
+    """构造统计数据源优先级列表：自定义源/环境变量 → 自建镜像源 → 上游默认源（去重保序）。"""
+    import os
+    urls: list[str] = []
+    for candidate in (custom_url, os.environ.get("ARAMHEX_DATA_URL", "")):
+        u = str(candidate or "").strip().rstrip("/")
+        if u and u.startswith(("http://", "https://")):
+            urls.append(u)
+    if include_mirror and MIRROR_DATA_REPO and MIRROR_DATA_REPO != DATA_REPO:
+        urls.append(MIRROR_RAW_BASE.rstrip("/"))
+    urls.extend(u.rstrip("/") for u in DATA_SOURCES)
+    return list(dict.fromkeys(urls))
 # 旧版的 tag 探测只对显式传入的测试地址启用；正式默认配置没有外部 tag 主机。
 DATA_TAG_HOSTS: tuple[str, ...] = ()
 DATA_TAG_FMT = "https://{host}/gh/" + DATA_REPO + "@data-v{seq}"
@@ -436,7 +451,7 @@ class PublicStore(DataStore):
         self.check_updates = check_updates
         if base_url is None:
             from .. import cloud
-            urls = list(dict.fromkeys([u.rstrip("/") for u in cloud.mirrors("data")] + official.sources("data") + DATA_SOURCES))
+            urls = list(dict.fromkeys([u.rstrip("/") for u in cloud.mirrors("data")] + official.sources("data") + resolve_data_sources()))
         else:
             urls = [base_url] if isinstance(base_url, str) else base_url
         self.base_urls = [u.rstrip("/") for u in urls]

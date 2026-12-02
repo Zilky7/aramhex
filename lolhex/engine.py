@@ -119,7 +119,11 @@ class Engine:
         if store is not None:
             self.store = store
         else:
+            from .data.public import resolve_data_sources
+            custom_url = getattr(settings, "data_source_url", "") or ""
+            sources = resolve_data_sources(custom_url) if custom_url else None
             self.store = PublicStore(self.home / "data", settings.refresh_hours,
+                                     base_url=sources,
                                      check_updates=settings.check_data_updates, managed_official=True)
         if hasattr(self.store, "set_band"):
             self.store.set_band(settings.data_band or None)

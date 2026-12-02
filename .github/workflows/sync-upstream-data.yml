@@ -1,0 +1,27 @@
+name: Sync Upstream Data Mirror
+
+# 定时把上游统计数据仓库（czgreat/aramhex-data，CC BY-NC 4.0）镜像同步到你自己的数据仓库（Zilky7/aramhex-data）。
+# 使用前提：
+# 1. 在 GitHub 上新建或 Fork 仓库：https://github.com/Zilky7/aramhex-data
+# 2. 在本仓库 Settings -> Secrets and variables -> Actions 中添加 Secret：DATA_MIRROR_TOKEN
+#    （具有 Zilky7/aramhex-data 写权限的 GitHub Personal Access Token）
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Mirror czgreat/aramhex-data to Zilky7/aramhex-data
+        env:
+          TOKEN: ${{ secrets.DATA_MIRROR_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "未配置 DATA_MIRROR_TOKEN，跳过推送（请先在仓库 Secrets 中配置）。"
+            exit 0
+          fi
+          git clone --mirror https://github.com/czgreat/aramhex-data.git upstream-data.git
+          cd upstream-data.git
+          git push --mirror "https://x-access-token:${TOKEN}@github.com/Zilky7/aramhex-data.git"

@@ -20,8 +20,10 @@ if _CA.is_file():
 # 测试版：调试模式（详细日志、三选一和选英雄时自动截图），方便事后查问题。正式版为 False
 BETA = False
 
-GITHUB_REPO = "czgreat/aramhex"
-DATA_REPO = "czgreat/aramhex-data"
+GITHUB_REPO = _os.environ.get("ARAMHEX_GITHUB_REPO") or "Zilky7/aramhex"
+UPSTREAM_REPO = "czgreat/aramhex"
+DATA_REPO = _os.environ.get("ARAMHEX_DATA_REPO") or "czgreat/aramhex-data"
+MIRROR_DATA_REPO = _os.environ.get("ARAMHEX_MIRROR_DATA_REPO") or "Zilky7/aramhex-data"
 # 官网服务器地址不在公开源码里，见 official.py
 HOMEPAGE = f"https://github.com/{GITHUB_REPO}"
 RELEASES_PAGE = f"{HOMEPAGE}/releases"
