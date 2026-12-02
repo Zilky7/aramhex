@@ -488,10 +488,17 @@ class AugmentDetector:
 
     # ---------- 1. 全区域扫描 ----------
 
-    def scan_full(self, frame: np.ndarray, origin: tuple[int, int] = (0, 0)) -> Offer | None:
+    def scan_full(self, frame: np.ndarray, origin: tuple[int, int] = (0, 0), *, bypass_gate: bool = False) -> Offer | None:
         """frame 为整个游戏客户区。找到 ≥2 张卡返回 Offer；3 张齐全时顺便校准。"""
         t0, c0 = time.perf_counter(), time.thread_time()
         try:
+            if not bypass_gate and getattr(self, "card_visual_gate", False):
+                from .cardgate import passes_card_gate
+                gate = passes_card_gate(frame, CARD_COUNTS if cloud.feature("four_choice") else (3,))
+                self.last_gate = gate
+                if not gate.likely:
+                    self.cost["gate_skipped"] = self.cost.get("gate_skipped", 0) + 1
+                    return None
             return self._scan_full(frame, origin)
         finally:
             self.cost["full"] += 1

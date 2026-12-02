@@ -80,3 +80,77 @@ def lines(d: dict, icons, show_win: bool, size: int = 24, compact: bool = False)
         s = b["start"][0]
         out.append("<b>出门装</b>　" + " + ".join(item(icons, x, size) for x in s.get("items") or []) + wr(s.get("win")))
     return out
+
+
+def plans_lines(d: dict, icons, show_win: bool = True, size: int = 22, *, interactive: bool = True) -> list[str]:
+    """成套流派方案（像海斗一样：方案切换 + 核心三件 + 配套海克斯 + 胜率）。"""
+    plans = (d or {}).get("plans") or []
+    active = (d or {}).get("active_plan") or (plans[0] if plans else None)
+    if not plans or not active:
+        return []
+    out: list[str] = []
+    if len(plans) > 1 and interactive:
+        tabs = []
+        for p in plans:
+            is_cur = p["key"] == active["key"]
+            wr = f" {_pct(p.get('win'))}" if show_win and p.get("win") is not None else ""
+            label = escape(f"{p['title']}{wr}")
+            if is_cur:
+                tabs.append(f"<b style='color:#e7c35a'>[{label}]</b>")
+            else:
+                tabs.append(f"<a href='select_plan:{escape(p['key'])}' style='color:#62a8ff'>{label}</a>")
+        out.append("<b>成套方案</b>　" + "　".join(tabs))
+    else:
+        wr = f" <span style='color:{GRAY}'>{_pct(active.get('win'))}</span>" if show_win and active.get("win") is not None else ""
+        out.append(f"<b>成套方案</b>　<b style='color:#e7c35a'>{escape(active['title'])}</b>{wr}")
+    core_html = " → ".join(item(icons, x, size) for x in (active.get("core_items") or []))
+    shoe_html = "　" + item(icons, active["shoes"][0], size) if active.get("shoes") else ""
+    out.append(f"　<span style='color:{GRAY}'>出装：</span>{core_html}{shoe_html}")
+    core_augs = active.get("core_augments") or []
+    if core_augs:
+        aug_text = "、".join(
+            escape(a["name"]) + (f"({a['delta']:+.1f})" if a.get("delta") is not None else "")
+            for a in core_augs[:4]
+        )
+        out.append(f"　<span style='color:{GRAY}'>配套海克斯：</span>{aug_text}")
+    return out
+
+
+def extra_lines(d: dict, icons, tips: list[dict] | None = None, size: int = 22) -> list[str]:
+    """成套方案、海克斯搭配推荐、已选海克斯联动装备、动态对策装、购装进度与局内 Tips。"""
+    out: list[str] = []
+    out.extend(plans_lines(d, icons, size=size))
+    synergies = (d or {}).get("augment_synergies") or []
+    if synergies:
+        if synergies[0].get("mode") == "followup":
+            names = "、".join(
+                f"{escape(x['name'])}" + (f"({x['delta']:+.1f})" if x.get("delta") is not None else "")
+                for x in synergies[:4]
+            )
+            arch = escape(synergies[0].get("archetype") or "")
+            out.append(f"<b>后续海克斯搭配</b> <span style='color:#c9a0ff'>[{arch}]</span>　{names}")
+        else:
+            for grp in synergies[:2]:
+                arch = escape(grp.get("archetype") or "")
+                members = " + ".join(escape(m["name"]) for m in (grp.get("augments") or [])[:3])
+                out.append(f"<b>海克斯搭配</b> <span style='color:#c9a0ff'>[{arch}]</span>　{members}")
+    aug_items = (d or {}).get("augment_linked_items") or []
+    if aug_items:
+        out.append("<b>海克斯联动</b>　" + "　".join(item(icons, x, size) for x in aug_items[:4]))
+    counters = (d or {}).get("counter_items") or []
+    if counters:
+        parts = [f"{item(icons, x, size)} <span style='color:{GRAY}'>{escape(x.get('reason') or '')}</span>"
+                 for x in counters[:2]]
+        out.append("<b>对策装</b>　" + "　".join(parts))
+    prog = (d or {}).get("purchase_progress")
+    if prog and prog.get("target"):
+        tgt = prog["target"]
+        if prog.get("can_buy_now"):
+            status = "<span style='color:#5fd38d'>可直接购买</span>"
+        else:
+            status = f"<span style='color:#e7c35a'>还差 {prog['gold_short']} 金币</span>"
+        out.append(f"<b>下件核心</b>　{item(icons, tgt, size)} {escape(tgt.get('name') or '')} · {status}")
+    for tip in (tips or [])[:2]:
+        color = "#5fd38d" if tip.get("severity") == "success" else "#e7c35a"
+        out.append(f"<span style='color:{color}'><b>{escape(tip.get('title') or '提示')}</b>：{escape(tip.get('message') or '')}</span>")
+    return out

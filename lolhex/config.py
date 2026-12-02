@@ -211,6 +211,19 @@ class Settings:
     # 界面上不显示；要关就把 config.json 里的 send_usage 改成 false
     install_id: str = ""
     send_usage: bool = True
+    # 浮窗增强：对局中贴边显示迷你出装摘要条（核心三件 + 联动/对策装图标 + 购装进度）。
+    mini_build_bar: bool = True
+    # 识别优化：整块扫描前启用刷新按钮与卡框梯度轻量门控，减少非选卡画面误触发。
+    card_visual_gate: bool = True
+    # 可选增强（默认关闭）：只读接入官方局内接口 https://127.0.0.1:2999/liveclientdata/allgamedata，
+    # 用于自动识别英雄、3/7/11/15 级解锁节点触发 OCR、实时对策装与购装进度。
+    live_client_enabled: bool = False
+    # 可选效率工具（默认关闭）：通过本地 LCU 接口自动接受对局匹配。
+    lcu_auto_accept: bool = False
+    # 自动接受匹配的延迟秒数（0~10）。
+    lcu_auto_accept_delay: float = 1.0
+    # 可选手动配置的英雄联盟安装目录（用于 LCU 凭证发现兜底）。
+    lcu_league_path: str = ""
     # 玩家自己在设置里改过的项（1.1.1）：云控改默认值时不碰这些（见 cloudsettings.py）
     user_set: list = field(default_factory=list)
     extra: dict = field(default_factory=dict)
@@ -298,6 +311,20 @@ class Settings:
         s.user_set = [k for k in s.user_set if k != "overlay"]
         if s.data_band == "top":
             s.data_band = "high"  # 1.1.1 去掉「顶尖」，和「高分」合成「前 5%」
+        if not isinstance(s.mini_build_bar, bool):
+            s.mini_build_bar = True
+        if not isinstance(s.card_visual_gate, bool):
+            s.card_visual_gate = True
+        if not isinstance(s.live_client_enabled, bool):
+            s.live_client_enabled = False
+        if not isinstance(s.lcu_auto_accept, bool):
+            s.lcu_auto_accept = False
+        try:
+            s.lcu_auto_accept_delay = max(0.0, min(10.0, float(s.lcu_auto_accept_delay)))
+        except (TypeError, ValueError):
+            s.lcu_auto_accept_delay = 1.0
+        if not isinstance(s.lcu_league_path, str):
+            s.lcu_league_path = ""
         if broken:
             # 实在读不懂：原文件留个备份，后面照常写新的；用户在里面关没关匿名统计看不出来，这次就当关了，
             # 能从原文里找到 "send_usage": true/false 就照它的

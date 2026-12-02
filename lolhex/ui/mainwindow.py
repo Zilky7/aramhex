@@ -352,7 +352,8 @@ class MainWindow(QMainWindow):
         self.tab_hero.setTextFormat(Qt.RichText)
         self.tab_hero.setWordWrap(True)
         self.tab_hero.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        self.tab_hero.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.tab_hero.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
+        self.tab_hero.linkActivated.connect(self._hero_link_clicked)
         w1 = _page()
         l1 = QVBoxLayout(w1)
         l1.setContentsMargins(14, 12, 14, 12)
@@ -499,6 +500,27 @@ class MainWindow(QMainWindow):
         self.set_usage.setToolTip("开着时：联网时带一个随机编号（和账号、硬件无关），用来统计有多少人在用；\n"
                                   "排查问题时开发者可能请这台电脑上传运行日志，上传前去掉游戏账号名和电脑用户名。\n"
                                   "关掉就都不发。")
+        self.set_mini_bar = QCheckBox("迷你贴边出装条")
+        self.set_mini_bar.setChecked(getattr(s, "mini_build_bar", True))
+        self.set_mini_bar.setToolTip("对局中在游戏右侧贴边显示核心三件、鞋子、海克斯联动/对策装小图标与购装进度。")
+        self.set_card_gate = QCheckBox("选卡视觉门控")
+        self.set_card_gate.setChecked(getattr(s, "card_visual_gate", True))
+        self.set_card_gate.setToolTip("整块扫描前校验刷新按钮与卡片边框特征，减少非选卡画面误识别。")
+        self.set_live_client = QCheckBox("局内只读接口增强")
+        self.set_live_client.setChecked(getattr(s, "live_client_enabled", False))
+        self.set_live_client.setToolTip("只读接入官方 127.0.0.1:2999 接口：自动认英雄、3/7/11/15 级触发识别、动态对策装与购装进度。")
+        self.set_lcu_accept = QCheckBox("自动接受匹配 (LCU)")
+        self.set_lcu_accept.setChecked(getattr(s, "lcu_auto_accept", False))
+        self.set_lcu_accept.setToolTip("通过本地英雄联盟客户端接口自动接受匹配，支持详情页一键导入商店装备组。")
+        preflight = self.engine.ocr_runtime_status()
+        pf_text = escape(preflight.get("summary") or "")
+        if preflight.get("remediation_url"):
+            pf_text += f" <a href='{escape(preflight['remediation_url'])}'>下载 VC++ 运行库</a>"
+        self.ocr_preflight_label = QLabel(pf_text)
+        self.ocr_preflight_label.setTextFormat(Qt.RichText)
+        self.ocr_preflight_label.setOpenExternalLinks(True)
+        self.ocr_preflight_label.setWordWrap(True)
+        theme.mark(self.ocr_preflight_label, muted=preflight.get("ok", True))
 
         g.addWidget(label("游戏语言"), 0, 0)
         g.addWidget(self.set_lang, 0, 1, 1, 2)
@@ -519,10 +541,25 @@ class MainWindow(QMainWindow):
         # 改了就生效、马上写进设置文件
         for combo in (self.set_lang, self.set_corner, self.set_badge):
             combo.currentIndexChanged.connect(self._settings_edited)
-        for box in (self.set_data, self.set_usage):
+        for box in (self.set_data, self.set_usage, self.set_mini_bar, self.set_card_gate,
+                    self.set_live_client, self.set_lcu_accept):
             box.toggled.connect(self._settings_edited)
         self.set_auto.toggled.connect(self._autostart_edited)
         self.set_hotkey.keySequenceChanged.connect(self._hotkey_edited)
+
+        enh_box = QWidget()
+        enh_grid = QGridLayout(enh_box)
+        enh_grid.setContentsMargins(0, 0, 0, 0)
+        enh_grid.setHorizontalSpacing(14)
+        enh_grid.setVerticalSpacing(4)
+        enh_grid.addWidget(self.set_mini_bar, 0, 0)
+        enh_grid.addWidget(self.set_card_gate, 0, 1)
+        enh_grid.addWidget(self.set_live_client, 1, 0)
+        enh_grid.addWidget(self.set_lcu_accept, 1, 1)
+        g.addWidget(label("增强功能"), 11, 0, Qt.AlignTop)
+        g.addWidget(enh_box, 11, 1, 1, 2)
+        g.addWidget(label("OCR 自检"), 12, 0)
+        g.addWidget(self.ocr_preflight_label, 12, 1, 1, 2)
 
         # 我的水平：和上面的设置项排成一样的一行
         rrow = QHBoxLayout()
@@ -925,6 +962,10 @@ class MainWindow(QMainWindow):
         s = self.engine.settings
         before = {k: getattr(s, k) for k in cloudsettings.SPEC}
         s.check_data_updates = self.set_data.isChecked()
+        s.mini_build_bar = self.set_mini_bar.isChecked()
+        s.card_visual_gate = self.set_card_gate.isChecked()
+        s.live_client_enabled = self.set_live_client.isChecked()
+        s.lcu_auto_accept = self.set_lcu_accept.isChecked()
         usage_changed = s.send_usage != self.set_usage.isChecked()
         s.send_usage = self.set_usage.isChecked()
         cloud.set_install_id(s.install_id if s.send_usage else None)
@@ -1237,7 +1278,8 @@ class MainWindow(QMainWindow):
         self._set_candidates(snap.get("candidates") or [])
 
         key = (hid, d.get("date"), d.get("data_revision"), d.get("official_revision"),
-               d.get("official_origin"), self.engine.icons.version, dd.get("band_effective"), show_win) if d else None
+               d.get("official_origin"), self.engine.icons.version, dd.get("band_effective"), show_win,
+               snap.get("selected_plan"), tuple(snap.get("selected_augments") or ())) if d else None
         if d and self._panel_hero != key:
             self._panel_hero = key
             self.tab_hero.setText(self._hero_html(d, show_win))
@@ -1247,8 +1289,14 @@ class MainWindow(QMainWindow):
         self._render_offer(snap.get("evaluation"), show_win,
                            (snap.get("offer") or {}).get("pending_columns"))
 
+    def _hero_link_clicked(self, href: str) -> None:
+        if href.startswith("select_plan:"):
+            self.engine.select_plan(href.split(":", 1)[1])
+            self._refresh()
+
     def _hero_html(self, d, show_win) -> str:
         out = buildview.lines(d, self.engine.icons, show_win, size=28)
+        out.extend(buildview.extra_lines(d, self.engine.icons, tips=self.engine.snapshot().get("tips"), size=24))
         sk = buildview.skills_line(d, show_win)
         if sk:
             out.append(sk)

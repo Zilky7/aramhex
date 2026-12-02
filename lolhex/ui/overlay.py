@@ -965,6 +965,25 @@ class ControlPanel(QWidget):
         elif href == "quit":
             from .mainwindow import quit_app
             quit_app(self.engine)
+        elif href == "sync_items":
+            import threading
+            def _run():
+                res = self.engine.sync_item_sets_to_lcu()
+                self._sync_msg = res.get("message") or ""
+            threading.Thread(target=_run, daemon=True).start()
+            self.give_back_focus()
+        elif href.startswith("pick_aug:"):
+            self.engine.select_augment(href.split(":", 1)[1])
+            self.give_back_focus()
+        elif href.startswith("rm_aug:"):
+            self.engine.remove_selected_augment(href.split(":", 1)[1])
+            self.give_back_focus()
+        elif href == "clear_augs":
+            self.engine.clear_selected_augments()
+            self.give_back_focus()
+        elif href.startswith("select_plan:"):
+            self.engine.select_plan(href.split(":", 1)[1])
+            self.give_back_focus()
 
     def set_bg(self, level: str, shown: bool = True) -> None:
         """详情的背景（见 Overlay.apply_bg）。shown：详情里显示「背景」按钮。"""
@@ -1172,8 +1191,33 @@ class ControlPanel(QWidget):
             pk = recommend.pentakill_text(ev.get("pentakill")) if not waiting else ""
             if pk:
                 parts.append(f"<span style='color:#c9a0ff'>{escape(pk)}</span>")
+            if not waiting:
+                syn_notes = [
+                    f"⚡ {escape(str(s['name']))}：{escape(str(s['synergy']))}"
+                    for s in (ev.get("slots") or []) if s.get("synergy") and s.get("name")
+                ]
+                plan_notes = [
+                    f"🎯 {escape(str(s['name']))}：{escape(str(s['plan_match']))}"
+                    for s in (ev.get("slots") or []) if s.get("plan_match") and s.get("name")
+                ]
+                if syn_notes or plan_notes:
+                    parts.append("<span style='color:#c9a0ff'>" + "；".join(plan_notes + syn_notes) + "</span>")
+                pick_links = [
+                    f"<a href='pick_aug:{escape(str(s['id']))}' style='color:#62a8ff'>+{escape(str(s['name']))}</a>"
+                    for s in (ev.get("slots") or []) if s.get("id") and s.get("name")
+                ]
+                if pick_links:
+                    parts.append("<span style='color:#aab3c7'>记录已选：</span>" + "　".join(pick_links))
+        sel_augs = snap.get("selected_augment_details") or []
+        if sel_augs:
+            chips = [
+                f"<a href='rm_aug:{escape(str(a['id']))}' style='color:#e7c35a'>{escape(str(a['name']))}×</a>"
+                for a in sel_augs
+            ]
+            parts.append("<b>已选海克斯</b>　" + "　".join(chips) + "　<a href='clear_augs' style='color:#8b93a7'>清空</a>")
         if d:
             parts.extend(buildview.lines(d, self.engine.icons, show_win, size=22, compact=True))
+            parts.extend(buildview.extra_lines(d, self.engine.icons, tips=snap.get("tips"), size=22))
             sk = buildview.skills_line(d, show_win)
             if sk:
                 parts.append(sk)
@@ -1181,10 +1225,13 @@ class ControlPanel(QWidget):
             top.sort(key=lambda a: -a["delta"])
             if top:
                 parts.append("推荐海克斯：" + "、".join(f"{a['name']}({a['delta']:+.1f})" for a in top[:5]))
+        if getattr(self, "_sync_msg", ""):
+            parts.append(f"<span style='color:#5fd38d'>{escape(self._sync_msg)}</span>")
         if snap.get("vision", {}).get("blank"):
             parts.append("<span style='color:#ff7a6b'>游戏可能是全屏模式，无法识别。请在游戏内设置-窗口模式中选择无边框/窗口。</span>")
         parts.append(f"<span style='color:#8b93a7'>{data_status_html(snap.get('data', {}))}</span>")
         parts.append("<a href='rescan' style='color:#62a8ff'>重新识别</a>　"
+                     "<a href='sync_items' style='color:#5fd38d'>导入商店</a>　"
                      "<a href='quit' style='color:#ff7a6b'>退出助手</a>")
         html = "<br>".join(parts)
         if self.info.text() != html:
@@ -1215,6 +1262,132 @@ class ControlPanel(QWidget):
                 "</tr></table>")
 
 
+class MiniBuildBar(_Layer):
+    """局内贴边迷你出装摘要条（对鼠标完全透明，参考海斗小助手的实时摘要条）。
+
+    在游戏画面右侧中部贴边展示当前英雄的核心三件 + 鞋子 + 海克斯联动/对策装小图标，
+    并在开启 Live Client 时显示下一件核心装的可购买状态点。
+    """
+
+    name = "迷你出装条"
+
+    def __init__(self, engine):
+        super().__init__()
+        self.engine = engine
+        self._items: list[dict] = []
+        self._badge_text: str = ""
+        self._badge_ready: bool = False
+        self._last_key = None
+
+    def update_from(self, snap: dict, rect, hwnd: int = 0) -> None:
+        enabled = snap.get("settings", {}).get("mini_build_bar", True) is True
+        hid = snap.get("hero_id")
+        if not (enabled and rect is not None and snap.get("phase") == "ingame" and hid):
+            if self.isVisible():
+                self.hide()
+            return
+        d = self.engine.hero_panel(hid)
+        if not d:
+            if self.isVisible():
+                self.hide()
+            return
+        builds = d.get("builds") or {}
+        active_plan = d.get("active_plan")
+        items: list[dict] = []
+        seen: set[str] = set()
+        core_source = (active_plan.get("core_items") or []) if active_plan else [
+            it for c in (builds.get("core") or [])[:1] for it in (c.get("items") or [])
+        ]
+        for it in core_source:
+            if it.get("id") and it["id"] not in seen:
+                seen.add(it["id"])
+                items.append({**it, "tag": "core"})
+        for sh in (builds.get("shoes") or [])[:1]:
+            it = sh.get("item") or {}
+            if it.get("id") and it["id"] not in seen:
+                seen.add(it["id"])
+                items.append({**it, "tag": "shoe"})
+        for it in (d.get("augment_linked_items") or [])[:2]:
+            if it.get("id") and it["id"] not in seen:
+                seen.add(it["id"])
+                items.append({**it, "tag": "aug"})
+        for it in (d.get("counter_items") or [])[:2]:
+            if it.get("id") and it["id"] not in seen:
+                seen.add(it["id"])
+                items.append({**it, "tag": "counter"})
+        if not items:
+            if self.isVisible():
+                self.hide()
+            return
+        prog = d.get("purchase_progress")
+        if prog and prog.get("target"):
+            badge_ready = bool(prog.get("can_buy_now"))
+            badge_text = "可买" if badge_ready else f"-{prog['gold_short']}"
+        else:
+            badge_ready, badge_text = False, ""
+        key = (rect, tuple((x["id"], x["tag"]) for x in items), badge_text, badge_ready,
+               getattr(self.engine.icons, "version", 0))
+        if key == self._last_key and self.isVisible():
+            return
+        self._last_key = key
+        self._items = items
+        self._badge_text = badge_text
+        self._badge_ready = badge_ready
+        k = self._scale()
+        icon_px = 30
+        gap = 4
+        pad = 6
+        bar_w = icon_px + pad * 2
+        extra_h = 20 if badge_text else 0
+        bar_h = pad * 2 + len(items) * icon_px + max(0, len(items) - 1) * gap + extra_h
+        phys_w, phys_h = round(bar_w * k), round(bar_h * k)
+        x = rect.right - phys_w - round(12 * k)
+        y = rect.top + round((rect.height - phys_h) * 0.42)
+        bar_rect = win.Rect(x, y, phys_w, phys_h)
+        self.origin = QPoint(bar_rect.left, bar_rect.top)
+        self.target_h = rect.height
+        self.setGeometry(_logical(bar_rect.left), _logical(bar_rect.top), _logical(phys_w), _logical(phys_h))
+        if not self.isVisible():
+            self.show()
+        self._publish([QRect(0, 0, bar_w, bar_h)], k)
+        self.update()
+
+    def paintEvent(self, _):
+        if not self._items:
+            return
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        icon_px, gap, pad = 30, 4, 6
+        w, h = self.width(), self.height()
+        p.setBrush(QColor(14, 18, 28, 195))
+        p.setPen(QPen(QColor(231, 195, 90, 120), 1))
+        p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), 8, 8)
+        y = pad
+        tag_colors = {"core": QColor(231, 195, 90), "shoe": QColor(148, 163, 184),
+                      "aug": QColor(192, 132, 252), "counter": QColor(95, 211, 141)}
+        for it in self._items:
+            rect = QRect(pad, y, icon_px, icon_px)
+            path = self.engine.icons.local("item", it.get("id"), it.get("icon")) if self.engine.icons else None
+            pm = QPixmap(path) if path else QPixmap()
+            if not pm.isNull():
+                p.drawPixmap(rect, pm)
+            else:
+                p.setBrush(QColor(30, 41, 59))
+                p.setPen(Qt.NoPen)
+                p.drawRoundedRect(rect, 4, 4)
+                p.setPen(QColor(226, 232, 240))
+                p.setFont(QFont("Microsoft YaHei", 7))
+                p.drawText(rect, Qt.AlignCenter, (it.get("name") or "")[:2])
+            p.setBrush(Qt.NoBrush)
+            p.setPen(QPen(tag_colors.get(it.get("tag"), QColor(148, 163, 184)), 1.4))
+            p.drawRoundedRect(QRectF(rect), 4, 4)
+            y += icon_px + gap
+        if self._badge_text:
+            p.setPen(QColor(95, 211, 141) if self._badge_ready else QColor(231, 195, 90))
+            p.setFont(QFont("Microsoft YaHei", 7, QFont.Bold))
+            p.drawText(QRect(2, y, w - 4, 16), Qt.AlignCenter, self._badge_text)
+
+
 class Overlay:
     def __init__(self, engine):
         self.engine = engine
@@ -1222,6 +1395,7 @@ class Overlay:
         self.badges = BadgeLayer()
         self.badges.icons = engine.icons
         self.champ = ChampSelectLayer()
+        self.mini_bar = MiniBuildBar(engine)
         self.panel = ControlPanel(engine, engine.settings.overlay_corner)
         self.visible = engine.settings.overlay
         self._bg = None
@@ -1243,6 +1417,7 @@ class Overlay:
             self.panel.hide()
             self.badges.hide()
             self.champ.hide()
+            self.mini_bar.hide()
 
     def apply_bg(self) -> None:
         """详情的背景（详情里的「背景」按钮，1.2.0）：透明（1.1.9 的样子）/ 半透明 / 不透明。
@@ -1299,6 +1474,7 @@ class Overlay:
         source = self.panel.typing_source() if cloud.feature("panel_typing_in_game") else None
         over_game = game_foreground if source is None else bool(grect) and source == game
         self.badges.update_from(snap, grect if over_game else None, game)
+        self.mini_bar.update_from(snap, grect if over_game else None, game)
         client = None if grect else win.find_client_window()
         crect = win.client_rect(client) if client else None
         # 1.2.0 起不注册详情快捷键（不好按，只用鼠标唤出）；云控 features.overlay_hotkey=true 退回 1.1.9

@@ -33,6 +33,7 @@ a = Analysis(
     binaries=binaries,
     datas=datas,
     hiddenimports=["lolhex.ui.overlay", "lolhex.vision.detector", "lolhex.vision.capture", "lolhex.vision.ocr",
+                   "lolhex.vision.cardgate", "lolhex.counter", "lolhex.game.liveclient", "lolhex.game.lcu",
                    "lolhex.ui.mainwindow", "lolhex.ui.autostart",
                    "PySide6.QtNetwork"] + official,
     excludes=["tkinter", "matplotlib", "IPython", "pytest"],

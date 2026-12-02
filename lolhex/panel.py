@@ -30,7 +30,16 @@ def by_win(rows: list[dict], min_games: int = 0) -> list[dict]:
     return sorted(keep, key=lambda x: -x["win"])
 
 
-def hero_panel(store, hero_key, k: int = 300, *, allow_network: bool = True) -> dict | None:
+def hero_panel(
+    store,
+    hero_key,
+    k: int = 300,
+    *,
+    allow_network: bool = True,
+    selected_augments: list[str] | None = None,
+    live_snapshot: dict | None = None,
+    selected_plan_key: str | None = None,
+) -> dict | None:
     hid = store.resolve_hero(hero_key)
     if not hid:
         return None
@@ -92,6 +101,29 @@ def hero_panel(store, hero_key, k: int = 300, *, allow_network: bool = True) -> 
     n_heroes = len(store.ranks.get("heroes") or {}) or None
     status = store.status()
     official = status.get("official") or {}
+
+    from . import counter
+    plans = counter.build_playstyle_plans(store, builds, augs, item_stats)
+    active_plan = next((p for p in plans if p["key"] == selected_plan_key), plans[0] if plans else None)
+    augment_synergies = counter.recommend_augment_synergies(store, augs, selected_augments)
+    augment_linked_items = []
+    counter_items = []
+    purchase_progress = None
+    if selected_augments or live_snapshot:
+        if selected_augments:
+            augment_linked_items = counter.augment_item_recommendations(store, hid, list(selected_augments))
+        if live_snapshot and live_snapshot.get("connected"):
+            if active_plan and active_plan.get("core_items"):
+                core_ids = [x["id"] for x in active_plan["core_items"] if x.get("id")]
+            else:
+                core_ids = [x["id"] for c in builds["core"][:1] for x in (c.get("items") or []) if x.get("id")]
+            if not core_ids:
+                core_ids = [x["item"]["id"] for x in item_stats[:4] if x.get("item", {}).get("id")]
+            counter_items = counter.evaluate_counter_items(
+                live_snapshot, store.items, exclude_item_ids=set(core_ids),
+            )
+            purchase_progress = counter.evaluate_purchase_progress(live_snapshot, core_ids, store.items)
+
     return {
         "hero": store.heroes.get(hid),
         "rank": {**rank, "total": n_heroes},
@@ -105,4 +137,10 @@ def hero_panel(store, hero_key, k: int = 300, *, allow_network: bool = True) -> 
         "win_source": ag.get("label") or "暂无统计数据", "summoners": summoners,
         "summoner_source": sum_src if summoners else "", "summoner_source_date": str(getattr(getattr(store, "dataset", None), "snapshot_at", "") or "")[:10] or None,
         "item_stats": item_stats,
+        "plans": plans,
+        "active_plan": active_plan,
+        "augment_synergies": augment_synergies,
+        "augment_linked_items": augment_linked_items,
+        "counter_items": counter_items,
+        "purchase_progress": purchase_progress,
     }

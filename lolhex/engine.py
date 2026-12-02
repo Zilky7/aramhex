@@ -149,6 +149,12 @@ class Engine:
         self._last_eval_log = None  # 同一个三选一只记一次评估结果
         self._evaluation_revision = 0
         self._panel_cache: tuple[str | None, dict | None] = (None, None)
+        self._live_client = None
+        self._lcu_client = None
+        self._auto_accept = None
+        self._last_live_level: int | None = None
+        self._live_scan_until: float = 0.0
+        self._ocr_preflight: dict | None = None
         self.state: dict = {
             "phase": None,  # None / client / ingame
             "hero_id": None, "hero_source": None, "hero_candidates": [],
@@ -156,6 +162,11 @@ class Engine:
             "vision": {"status": "idle", "calibrated": False, "last_scan": None, "blank": False},
             "offer": None, "evaluation": None,
             "champ_select": None,  # {"bench": [...], "team": [...]}，每项带胜率和排名
+            "selected_augments": [],  # 本局已选海克斯 ID（最多 4 个）
+            "selected_plan": None,  # 当前选中的成套方案 key（如 plan-0）
+            "live": None,  # 开启 Live Client 后的实时对局快照
+            "tips": [],  # 局内实时 Tips（心之钢适配、即将解锁海克斯等）
+            "lcu_status": "idle",
         }
 
     # ---------- 生命周期 ----------
@@ -177,10 +188,23 @@ class Engine:
         with self._lock:
             s = copy.deepcopy(self.state)
         s["data"] = self.store.status()
-        s["settings"] = {"show_winrate": self.settings.show_winrate, "badge_position": self.settings.badge_position,
-                         "overlay_on_demand": self.settings.overlay_on_demand}
+        s["settings"] = {
+            "show_winrate": self.settings.show_winrate,
+            "badge_position": self.settings.badge_position,
+            "overlay_on_demand": self.settings.overlay_on_demand,
+            "mini_build_bar": getattr(self.settings, "mini_build_bar", True),
+            "card_visual_gate": getattr(self.settings, "card_visual_gate", True),
+            "live_client_enabled": getattr(self.settings, "live_client_enabled", False),
+            "lcu_auto_accept": getattr(self.settings, "lcu_auto_accept", False),
+        }
         s["hero"] = self.store.heroes.get(s["hero_id"] or "")
         s["candidates"] = [self.store.heroes.get(h, {"id": h}) for h in s["hero_candidates"]]
+        augs_dict = self.store.augments or {}
+        s["selected_augment_details"] = [
+            {"id": aid, "name": (augs_dict.get(aid) or {}).get("name") or aid,
+             "rarity": (augs_dict.get(aid) or {}).get("rarity")}
+            for aid in (s.get("selected_augments") or [])
+        ]
         return s
 
     def _set(self, **kw) -> None:
@@ -248,6 +272,98 @@ class Engine:
         self.state["vision"]["calibrated"] = False
         self._rescan.set()
 
+    def select_augment(self, augment_id: str) -> list[str]:
+        """记录本局已选海克斯（最多 4 个，去重），用于联动装备推荐。"""
+        aid = str(augment_id or "").strip()
+        if not aid:
+            return list(self.state.get("selected_augments") or [])
+        with self._lock:
+            cur = list(self.state.get("selected_augments") or [])
+            if aid not in cur:
+                if len(cur) >= 4:
+                    cur = cur[1:]
+                cur.append(aid)
+                self.state["selected_augments"] = cur
+                self._panel_cache = (None, None)
+        self._reevaluate()
+        return cur
+
+    def remove_selected_augment(self, augment_id: str) -> list[str]:
+        aid = str(augment_id or "").strip()
+        with self._lock:
+            cur = [x for x in (self.state.get("selected_augments") or []) if x != aid]
+            self.state["selected_augments"] = cur
+            self._panel_cache = (None, None)
+        self._reevaluate()
+        return cur
+
+    def clear_selected_augments(self) -> None:
+        with self._lock:
+            if self.state.get("selected_augments"):
+                self.state["selected_augments"] = []
+                self._panel_cache = (None, None)
+        self._reevaluate()
+
+    def select_plan(self, plan_key: str | None) -> str | None:
+        """选择当前英雄的一套成套方案（同步更新迷你出装条、购装进度、三选一提示与商店导入）。"""
+        key = str(plan_key or "").strip() or None
+        with self._lock:
+            self.state["selected_plan"] = key
+            self._panel_cache = (None, None)
+        self._reevaluate()
+        return key
+
+    def ocr_runtime_status(self, *, refresh: bool = False) -> dict:
+        if self._ocr_preflight is None or refresh:
+            from .diagnostics import check_ocr_runtime
+            self._ocr_preflight = check_ocr_runtime()
+        return dict(self._ocr_preflight)
+
+    def _get_lcu_client(self):
+        from .game.lcu import LCUClient
+        path = getattr(self.settings, "lcu_league_path", "") or ""
+        if self._lcu_client is None:
+            self._lcu_client = LCUClient(manual_league_path=path)
+        else:
+            self._lcu_client.manual_league_path = path
+        return self._lcu_client
+
+    def sync_item_sets_to_lcu(self, hero_key=None) -> dict:
+        """将当前英雄的推荐出装（核心三件 + 鞋子 + 出门装 + 海克斯联动/对策装）一键导入游戏商店装备组。"""
+        hid = self.store.resolve_hero(hero_key) if hero_key else self.state.get("hero_id")
+        if not hid:
+            return {"ok": False, "message": "请先识别或选择一个英雄后再导入商店装备组"}
+        d = self.hero_panel(hid)
+        if not d:
+            return {"ok": False, "message": "暂无该英雄的出装数据"}
+        hero_name = (d.get("hero") or {}).get("name") or str(hid)
+        builds = d.get("builds") or {}
+        blocks: list[dict] = []
+        starts = builds.get("start") or []
+        if starts:
+            blocks.append({"type": "出门装", "items": [x["id"] for x in starts[0].get("items") or []]})
+        shoes = builds.get("shoes") or []
+        if shoes:
+            blocks.append({"type": "鞋子推荐", "items": [x["item"]["id"] for x in shoes[:3] if x.get("item")]})
+        active_plan = d.get("active_plan")
+        if active_plan and active_plan.get("core_items"):
+            blocks.append({
+                "type": f"当前方案：{active_plan.get('title') or '推荐流派'}",
+                "items": [x["id"] for x in active_plan["core_items"] if x.get("id")],
+            })
+        for idx, core in enumerate((builds.get("core") or [])[:3], 1):
+            blocks.append({"type": f"核心三件 #{idx}", "items": [x["id"] for x in core.get("items") or []]})
+        aug_items = d.get("augment_linked_items") or []
+        if aug_items:
+            blocks.append({"type": "已选海克斯联动装备", "items": [x["id"] for x in aug_items]})
+        counter_items = d.get("counter_items") or []
+        if counter_items:
+            blocks.append({"type": "本局对策装", "items": [x["id"] for x in counter_items]})
+        item_stats = d.get("item_stats") or []
+        if item_stats:
+            blocks.append({"type": "高胜率常出装备", "items": [x["item"]["id"] for x in item_stats[:6] if x.get("item")]})
+        return self._get_lcu_client().sync_item_sets(hid, hero_name, blocks)
+
     def hero_panel(self, hero_key) -> dict | None:
         # Qt 定时刷新调用这里：资料缺失/过期也只读缓存和内置数据。
         # 玩家模式只用已验证快照；资料联网更新统一由数据线程完成。
@@ -257,17 +373,34 @@ class Engine:
             snapshot = official.snapshot if official is not None else None
             dataset = getattr(self.store, "dataset", None)
             rarity_rules = cloud.get()["augments"]["rarity_fix"]
+            sel_augs = tuple(self.state.get("selected_augments") or ())
+            sel_plan = self.state.get("selected_plan")
+            live = self.state.get("live")
+            live_key = (
+                live.get("current_gold"),
+                tuple(it.get("id") for it in (live.get("self_items") or ())),
+                tuple(it.get("id") for e in (live.get("enemies") or ()) for it in (e.get("items") or ())),
+            ) if isinstance(live, dict) and live.get("connected") else None
             if (self._panel_cache[0] == hid and self._panel_cache[1]
                     and getattr(self, "_panel_snapshot", None) is snapshot
                     and getattr(self, "_panel_dataset", None) is dataset
-                    and getattr(self, "_panel_rarity_rules", None) == rarity_rules):
+                    and getattr(self, "_panel_rarity_rules", None) == rarity_rules
+                    and getattr(self, "_panel_sel_augs", None) == sel_augs
+                    and getattr(self, "_panel_sel_plan", None) == sel_plan
+                    and getattr(self, "_panel_live_key", None) == live_key):
                 return self._panel_cache[1]
             p = hero_panel(self.store, hid, self.settings.smoothing_games,
-                           allow_network=False) if hid else None
+                           allow_network=False,
+                           selected_augments=list(sel_augs) if sel_augs else None,
+                           live_snapshot=live if isinstance(live, dict) and live.get("connected") else None,
+                           selected_plan_key=sel_plan) if hid else None
             self._panel_cache = (hid, p)
             self._panel_snapshot = snapshot
             self._panel_dataset = dataset
             self._panel_rarity_rules = rarity_rules
+            self._panel_sel_augs = sel_augs
+            self._panel_sel_plan = sel_plan
+            self._panel_live_key = live_key
         return p
 
     # ---------- 数据 ----------
@@ -412,7 +545,12 @@ class Engine:
             self._set(champ_select=None)
 
         if phase == "ingame":
+            if getattr(self.settings, "live_client_enabled", False):
+                self._poll_live_client()
             return 2.0
+        if phase == "client":
+            if getattr(self.settings, "lcu_auto_accept", False):
+                self._poll_lcu_auto_accept()
         if phase == "client" and win.is_foreground(client):
             self._champ_select_scan(client)
             # 画面没变的位置直接复用上次结果，所以可以扫得很勤
@@ -420,6 +558,64 @@ class Engine:
         if phase == "client":
             return 1.0  # 客户端切到后台：只查窗口不截图，切回来 1 秒内恢复
         return 3.0
+
+    def _poll_live_client(self) -> None:
+        """可选局内只读接口（127.0.0.1:2999）：自动认英雄、海克斯等级节点唤醒 OCR 与实时 Tips。"""
+        from . import counter
+        from .game.liveclient import LiveClient, reached_augment_milestones, upcoming_augment_tip
+
+        if self._live_client is None:
+            self._live_client = LiveClient()
+        snap = self._live_client.fetch()
+        if snap is None:
+            return
+        self._apply_live_snapshot(snap, counter_mod=counter,
+                                  milestones_fn=reached_augment_milestones,
+                                  upcoming_fn=upcoming_augment_tip)
+
+    def _apply_live_snapshot(self, snap: dict, *, counter_mod=None, milestones_fn=None, upcoming_fn=None) -> None:
+        if counter_mod is None:
+            from . import counter as counter_mod
+        if milestones_fn is None or upcoming_fn is None:
+            from .game.liveclient import reached_augment_milestones as milestones_fn
+            from .game.liveclient import upcoming_augment_tip as upcoming_fn
+        # 1. 自动识别英雄（不覆盖玩家手动选择的英雄）
+        if not self._manual_hero:
+            for cand in (snap.get("active_champion_name"), snap.get("active_raw_champion_name")):
+                if cand:
+                    hid = self.store.resolve_hero(cand) or self._hero_by_name(cand)
+                    if hid:
+                        self._set_hero_auto(hid, "liveclient")
+                        self._set(hero_candidates=[])
+                        break
+        # 2. 监听 3/7/11/15 级海克斯解锁节点，立即打开 20 秒快速扫描窗口
+        cur_level = snap.get("level")
+        hit_levels = milestones_fn(self._last_live_level, cur_level)
+        if cur_level:
+            self._last_live_level = cur_level
+        if hit_levels:
+            self._live_scan_until = max(self._live_scan_until, time.monotonic() + 20.0)
+            self._rescan.set()
+            log.info("LiveClient：达到海克斯解锁等级 %s，唤醒快速识别窗口", hit_levels)
+        # 3. 计算局内实时 Tips
+        tips: list[dict] = []
+        up = upcoming_fn(snap)
+        if up:
+            tips.append(up)
+        hs = counter_mod.heartsteel_tip(snap)
+        if hs:
+            tips.append(hs)
+        self._set(live=snap, tips=tips)
+
+    def _poll_lcu_auto_accept(self) -> None:
+        from .game.lcu import AutoAcceptController
+        if self._auto_accept is None:
+            self._auto_accept = AutoAcceptController(self._get_lcu_client())
+        status = self._auto_accept.tick(
+            enabled=bool(getattr(self.settings, "lcu_auto_accept", False)),
+            delay_seconds=float(getattr(self.settings, "lcu_auto_accept_delay", 1.0)),
+        )
+        self._set(lcu_status=status)
 
     def _set_hero_auto(self, hid: str, source: str) -> None:
         if self.state["hero_id"] != hid:
@@ -572,9 +768,13 @@ class Engine:
             self._scan_epoch = getattr(self, "_scan_epoch", 0) + 1
             self._manual_hero = False
             self._last_eval_log = None
+            self._last_live_level = None
+            self._live_scan_until = 0.0
+            self._panel_cache = (None, None)
             self._evaluation_revision += 1
             self.state.update(hero_id=None, hero_source=None, hero_candidates=[],
-                              offer=None, evaluation=None)
+                              offer=None, evaluation=None, selected_augments=[],
+                              selected_plan=None, live=None, tips=[])
 
     def _on_game_end(self) -> None:
         self._clear_selection()
@@ -593,6 +793,8 @@ class Engine:
         三选一开着、关掉后几秒内按 scan_interval_ms 快扫。对局里画面一直在动，标题条几乎每次都要认字
         （10-24 日志一局约 2500 次、每次约 35 毫秒 CPU）。"""
         ms = self.settings.scan_interval_ms
+        if time.monotonic() < getattr(self, "_live_scan_until", 0.0):
+            return ms / 1000 * self.settings.speed_factor
         if not visible and since_hit > getattr(self.settings, "active_hold_s", Settings.active_hold_s):
             ms = max(ms, self.settings.idle_scan_ms, self.auto_idle_ms())
         return ms / 1000 * self.settings.speed_factor
@@ -739,6 +941,7 @@ class Engine:
             det.pending_seconds = getattr(self.settings, "pending_seconds", Settings.pending_seconds)
             det.low_match_reads = getattr(self.settings, "low_match_reads", Settings.low_match_reads)
             det.group_confirm = getattr(self.settings, "group_confirm", Settings.group_confirm)
+            det.card_visual_gate = getattr(self.settings, "card_visual_gate", True) is True
             self._sync_augment_tables(det)
             det.ensure_calibration(rect.width, rect.height)
             if proven is not None and proven != (rect.width, rect.height):
@@ -895,7 +1098,8 @@ class Engine:
             else:
                 defer = getattr(det, "defer_calibration_writes", None)
                 with defer() if defer and context else nullcontext(None) as commit:
-                    offer = det.scan_full(frame, (rect.left, rect.top)) if full else det.check_strip(frame, rect)
+                    offer = (det.scan_full(frame, (rect.left, rect.top), bypass_gate=(reason == "manual"))
+                             if full else det.check_strip(frame, rect))
                     if context and (invalid := self._scan_invalid_reason(context)):
                         self._discard_scan(det, context, invalid)
                         outcome = "stale"
@@ -1062,7 +1266,10 @@ class Engine:
         if not offer:
             return None
         with getattr(self.store, "_lock", nullcontext()):
-            ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games)
+            sel = list(self.state.get("selected_augments") or [])
+            active_plan = (self.hero_panel(hid) or {}).get("active_plan") if hid else None
+            ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games,
+                                    selected_augments=sel or None, active_plan=active_plan)
         context = offer.get("_scan_context")
         if context and (invalid := self._scan_invalid_reason(context)):
             self._discard_scan(self._detector, context, invalid)

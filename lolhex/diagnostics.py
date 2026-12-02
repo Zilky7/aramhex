@@ -175,3 +175,124 @@ def resource_summary() -> str:
     if system:
         parts.append(f"系统可用/总内存={system[0]}/{system[1]}MB")
     return " ".join(parts)
+
+
+VC_REDIST_URL = "https://aka.ms/vs/17/release/vc_redist.x64.exe"
+_VC_REQUIRED_DLLS = (
+    "vcruntime140.dll",
+    "vcruntime140_1.dll",
+    "msvcp140.dll",
+    "msvcp140_1.dll",
+    "msvcp140_atomic_wait.dll",
+    "ucrtbase.dll",
+)
+
+
+def _win_file_version(path: str) -> str | None:
+    """使用 Win32 version.dll 读取 DLL 的 FileVersion（纯 ctypes，零额外依赖）。"""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        class _VSFixedFileInfo(ctypes.Structure):
+            _fields_ = [
+                ("dwSignature", wintypes.DWORD),
+                ("dwStrucVersion", wintypes.DWORD),
+                ("dwFileVersionMS", wintypes.DWORD),
+                ("dwFileVersionLS", wintypes.DWORD),
+                ("dwProductVersionMS", wintypes.DWORD),
+                ("dwProductVersionLS", wintypes.DWORD),
+                ("dwFileFlagsMask", wintypes.DWORD),
+                ("dwFileFlags", wintypes.DWORD),
+                ("dwFileOS", wintypes.DWORD),
+                ("dwFileType", wintypes.DWORD),
+                ("dwFileSubtype", wintypes.DWORD),
+                ("dwFileDateMS", wintypes.DWORD),
+                ("dwFileDateLS", wintypes.DWORD),
+            ]
+
+        ver = ctypes.windll.version
+        dummy = wintypes.DWORD(0)
+        size = ver.GetFileVersionInfoSizeW(path, ctypes.byref(dummy))
+        if not size:
+            return None
+        buf = ctypes.create_string_buffer(size)
+        if not ver.GetFileVersionInfoW(path, 0, size, buf):
+            return None
+        lp = ctypes.c_void_p()
+        length = wintypes.UINT(0)
+        if not ver.VerQueryValueW(buf, "\\", ctypes.byref(lp), ctypes.byref(length)) or not lp.value:
+            return None
+        info = ctypes.cast(lp, ctypes.POINTER(_VSFixedFileInfo)).contents
+        ms, ls = info.dwFileVersionMS, info.dwFileVersionLS
+        return f"{ms >> 16}.{ms & 0xFFFF}.{ls >> 16}.{ls & 0xFFFF}"
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
+def _check_vc_runtime() -> dict:
+    """检测 Windows VC++ 2015-2022 x64 运行库注册表状态及 System32 关键 DLL。"""
+    if os.name != "nt":
+        return {"applicable": False, "ok": True, "installed": None, "version": None, "missing_dlls": [], "dll_versions": {}}
+    installed = None
+    reg_version = None
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,
+                            r"SOFTWARE\Microsoft\VisualStudio\14.0\VC\Runtimes\x64") as key:
+            installed = bool(winreg.QueryValueEx(key, "Installed")[0])
+            reg_version = str(winreg.QueryValueEx(key, "Version")[0]).strip()
+    except (OSError, ImportError, ValueError):
+        installed = False
+
+    sys32 = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32")
+    missing: list[str] = []
+    versions: dict[str, str | None] = {}
+    for dll in _VC_REQUIRED_DLLS:
+        full = os.path.join(sys32, dll)
+        if not os.path.isfile(full):
+            missing.append(dll)
+        else:
+            versions[dll] = _win_file_version(full)
+    ok = (installed is not False) and not missing
+    return {
+        "applicable": True,
+        "ok": ok,
+        "installed": installed,
+        "version": reg_version,
+        "missing_dlls": missing,
+        "dll_versions": versions,
+    }
+
+
+def check_ocr_runtime() -> dict:
+    """启动/设置页 OCR 运行环境自检：检查 VC++ 运行库、onnxruntime 与 rapidocr 可用性。"""
+    from importlib.metadata import PackageNotFoundError, version as pkg_version
+
+    vc = _check_vc_runtime()
+    issues: list[str] = []
+    if vc["applicable"] and not vc["ok"]:
+        if vc["missing_dlls"]:
+            issues.append("缺少 VC++ 运行库文件：" + "、".join(vc["missing_dlls"]))
+        elif vc["installed"] is False:
+            issues.append("未检测到 VC++ 2015-2022 (x64) 运行库")
+
+    versions: dict[str, str | None] = {}
+    for pkg in ("onnxruntime", "rapidocr"):
+        try:
+            versions[pkg] = pkg_version(pkg)
+        except PackageNotFoundError:
+            versions[pkg] = None
+            issues.append(f"未安装 {pkg}")
+
+    return {
+        "ok": not issues,
+        "vc_runtime": vc,
+        "onnxruntime_version": versions.get("onnxruntime"),
+        "rapidocr_version": versions.get("rapidocr"),
+        "issues": issues,
+        "summary": "OCR 运行环境正常" if not issues else "；".join(issues),
+        "remediation_url": VC_REDIST_URL if (vc["applicable"] and not vc["ok"]) else None,
+    }

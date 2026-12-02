@@ -180,7 +180,15 @@ def _cards(slots) -> str:
     return "四张" if len(slots) == 4 else "三张"
 
 
-def evaluate(store, hero_id: str | None, slots: list[str | None], k: int = 300) -> dict:
+def evaluate(
+    store,
+    hero_id: str | None,
+    slots: list[str | None],
+    k: int = 300,
+    *,
+    selected_augments: list[str] | None = None,
+    active_plan: dict | None = None,
+) -> dict:
     # 重算也会由界面点击触发；网络更新交给 Engine 的后台预取。
     hero = store.hero(hero_id, allow_network=False) if hero_id else None
     ag = store.win_data(hero_id, allow_network=False) if hero_id else None
@@ -223,6 +231,18 @@ def evaluate(store, hero_id: str | None, slots: list[str | None], k: int = 300) 
             meta = {**meta, "name": chinese_augment_name(aid) or aid}
         r.update(name=display_name(aid, meta.get("name", aid)), rarity=meta.get("rarity"), icon=meta.get("icon"),
                  desc=meta.get("desc", ""))
+        if selected_augments:
+            from .counter import offer_synergy_for_slot
+            syn = offer_synergy_for_slot(store, selected_augments, aid)
+            if syn:
+                r["synergy"] = syn
+                r["reasons"].append(f"搭配推荐：{syn}")
+        if active_plan:
+            from .counter import offer_plan_match
+            pm = offer_plan_match(active_plan, aid)
+            if pm:
+                r["plan_match"] = pm
+                r["reasons"].append(f"成套方案：{pm}")
         if aid == WEAPON_OF_DESTINY and hero_id and hasattr(store, "augment_items"):
             hint = store.augment_items(hero_id, aid)
             if hint:
