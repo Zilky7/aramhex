@@ -1278,8 +1278,76 @@ class MiniBuildBar(_Layer):
         self._badge_text: str = ""
         self._badge_ready: bool = False
         self._last_key = None
+        self._preview_until: float = 0.0
+
+    def preview(self, duration_s: float = 4.0) -> bool:
+        """在屏幕右侧短暂预览迷你贴边出装条，方便未进游戏时确认样式与位置。"""
+        snap = self.engine.snapshot()
+        hid = snap.get("hero_id")
+        if not hid:
+            heroes = getattr(self.engine.store, "heroes", None) or {}
+            hid = next(iter(heroes.keys()), None)
+        d = self.engine.hero_panel(hid) if hid else None
+        items: list[dict] = []
+        seen: set[str] = set()
+        if d:
+            builds = d.get("builds") or {}
+            active_plan = d.get("active_plan")
+            core_source = (active_plan.get("core_items") or []) if active_plan else [
+                it for c in (builds.get("core") or [])[:1] for it in (c.get("items") or [])
+            ]
+            for it in core_source[:3]:
+                if it.get("id") and it["id"] not in seen:
+                    seen.add(it["id"])
+                    items.append({**it, "tag": "core"})
+            for sh in (builds.get("shoes") or [])[:1]:
+                it = sh.get("item") or {}
+                if it.get("id") and it["id"] not in seen:
+                    seen.add(it["id"])
+                    items.append({**it, "tag": "shoe"})
+        if not items:
+            items = [
+                {"id": "preview-1", "name": "核心一", "tag": "core"},
+                {"id": "preview-2", "name": "核心二", "tag": "core"},
+                {"id": "preview-3", "name": "核心三", "tag": "core"},
+                {"id": "preview-4", "name": "鞋子", "tag": "shoe"},
+            ]
+        screen = QGuiApplication.primaryScreen()
+        geo = screen.availableGeometry() if screen else QRect(0, 0, 1920, 1080)
+        k = self._scale()
+        rect = win.Rect(round(geo.left() * k), round(geo.top() * k),
+                        round(geo.width() * k), round(geo.height() * k))
+        self._preview_until = time.monotonic() + max(0.5, float(duration_s))
+        self._last_key = None
+        self._items = items
+        self._badge_text = "可买"
+        self._badge_ready = True
+        icon_px, gap, pad = 30, 4, 6
+        bar_w = icon_px + pad * 2
+        bar_h = pad * 2 + len(items) * icon_px + max(0, len(items) - 1) * gap + 20
+        phys_w, phys_h = round(bar_w * k), round(bar_h * k)
+        x = rect.right - phys_w - round(12 * k)
+        y = rect.top + round((rect.height - phys_h) * 0.42)
+        bar_rect = win.Rect(x, y, phys_w, phys_h)
+        self.origin = QPoint(bar_rect.left, bar_rect.top)
+        self.target_h = rect.height
+        self.setGeometry(_logical(bar_rect.left), _logical(bar_rect.top), _logical(phys_w), _logical(phys_h))
+        self.show()
+        self._publish([QRect(0, 0, bar_w, bar_h)], k)
+        self.update()
+        QTimer.singleShot(round(max(0.5, float(duration_s)) * 1000), self._end_preview)
+        return True
+
+    def _end_preview(self) -> None:
+        if time.monotonic() >= self._preview_until - 0.05:
+            self._preview_until = 0.0
+            self._last_key = None
+            if self.engine.snapshot().get("phase") != "ingame" and self.isVisible():
+                self.hide()
 
     def update_from(self, snap: dict, rect, hwnd: int = 0) -> None:
+        if time.monotonic() < self._preview_until:
+            return
         enabled = snap.get("settings", {}).get("mini_build_bar", True) is True
         hid = snap.get("hero_id")
         if not (enabled and rect is not None and snap.get("phase") == "ingame" and hid):
@@ -1474,7 +1542,9 @@ class Overlay:
         source = self.panel.typing_source() if cloud.feature("panel_typing_in_game") else None
         over_game = game_foreground if source is None else bool(grect) and source == game
         self.badges.update_from(snap, grect if over_game else None, game)
-        self.mini_bar.update_from(snap, grect if over_game else None, game)
+        mini_bar = getattr(self, "mini_bar", None)
+        if mini_bar is not None:
+            mini_bar.update_from(snap, grect if over_game else None, game)
         client = None if grect else win.find_client_window()
         crect = win.client_rect(client) if client else None
         # 1.2.0 起不注册详情快捷键（不好按，只用鼠标唤出）；云控 features.overlay_hotkey=true 退回 1.1.9

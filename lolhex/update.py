@@ -208,11 +208,8 @@ def check(current: str, timeout: float = 8, strict: bool = False, api: str = API
     strict=True（用户手动点"检查更新"）时查不到就抛异常，好告诉用户是没新版本还是没连上。
     site 用默认值时按云控的官网地址顺序问（换了新官网先问新的，内置的最后）。
     没有官方模块（自己打的包）不查；官方包的模块坏了照常查 GitHub，好让它更新回来。"""
-    if not official.updatable():
-        if strict:
-            raise NotOfficial("这不是官方安装包，不会自动更新")
-        return None
-    for url in (official.urls("latest", cloud.sites()) if site == SITE_LATEST else [site] if site else []):
+    for url in (official.urls("latest", cloud.sites()) if (official.updatable() and site == SITE_LATEST)
+                else [site] if (site and site != SITE_LATEST) else []):
         try:
             return check_site(current, min(timeout, 6), url)
         except (requests.RequestException, ValueError, KeyError, TypeError) as e:
@@ -229,7 +226,9 @@ def check(current: str, timeout: float = 8, strict: bool = False, api: str = API
         assets = rel.get("assets") or []
         setup = next((a for a in assets if FILE_RE.match(a.get("name") or "")), None)
         if not setup:
-            raise ValueError("这个版本没有安装包")
+            return {"version": version, "file": None, "sha256": None, "size": None, "url": None,
+                    "notes": (rel.get("body") or "").strip()[:600],
+                    "page": rel.get("html_url") or RELEASES_PAGE}
         digest = str(setup.get("digest") or "")
         sha = digest[7:].lower() if digest.startswith("sha256:") else _sha_from_sums(assets, setup["name"], timeout)
         if not sha or not re.fullmatch(r"[0-9a-f]{64}", sha):

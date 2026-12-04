@@ -200,6 +200,8 @@ class Engine:
             "card_visual_gate": getattr(self.settings, "card_visual_gate", True),
             "live_client_enabled": getattr(self.settings, "live_client_enabled", False),
             "lcu_auto_accept": getattr(self.settings, "lcu_auto_accept", False),
+            "lcu_auto_accept_delay": getattr(self.settings, "lcu_auto_accept_delay", 1.0),
+            "lcu_league_path": getattr(self.settings, "lcu_league_path", ""),
         }
         s["hero"] = self.store.heroes.get(s["hero_id"] or "")
         s["candidates"] = [self.store.heroes.get(h, {"id": h}) for h in s["hero_candidates"]]
@@ -332,6 +334,24 @@ class Engine:
             self._lcu_client.manual_league_path = path
         return self._lcu_client
 
+    def test_lcu_connection(self) -> dict:
+        """主动检测本地 LCU 客户端连接状态（用于设置页测试按钮）。"""
+        cli = self._get_lcu_client()
+        auth = cli.discover(force=True)
+        if not auth:
+            return {
+                "ok": False,
+                "message": "未连上英雄联盟客户端。请确认客户端已打开；如仍失败可填好游戏目录或以管理员身份运行助手。",
+            }
+        phase = cli.get_gameflow_phase() or "已连接"
+        return {
+            "ok": True,
+            "port": auth.port,
+            "source": auth.source,
+            "phase": phase,
+            "message": f"LCU 连接成功（端口 {auth.port}，来源 {auth.source}，阶段：{phase}）",
+        }
+
     def sync_item_sets_to_lcu(self, hero_key=None) -> dict:
         """将当前英雄的推荐出装（核心三件 + 鞋子 + 出门装 + 海克斯联动/对策装）一键导入游戏商店装备组。"""
         hid = self.store.resolve_hero(hero_key) if hero_key else self.state.get("hero_id")
@@ -385,14 +405,15 @@ class Engine:
                 tuple(it.get("id") for it in (live.get("self_items") or ())),
                 tuple(it.get("id") for e in (live.get("enemies") or ()) for it in (e.get("items") or ())),
             ) if isinstance(live, dict) and live.get("connected") else None
-            if (self._panel_cache[0] == hid and self._panel_cache[1]
+            cache = getattr(self, "_panel_cache", (None, None))
+            if (cache[0] == hid and cache[1]
                     and getattr(self, "_panel_snapshot", None) is snapshot
                     and getattr(self, "_panel_dataset", None) is dataset
                     and getattr(self, "_panel_rarity_rules", None) == rarity_rules
                     and getattr(self, "_panel_sel_augs", None) == sel_augs
                     and getattr(self, "_panel_sel_plan", None) == sel_plan
                     and getattr(self, "_panel_live_key", None) == live_key):
-                return self._panel_cache[1]
+                return cache[1]
             p = hero_panel(self.store, hid, self.settings.smoothing_games,
                            allow_network=False,
                            selected_augments=list(sel_augs) if sel_augs else None,
@@ -1102,8 +1123,16 @@ class Engine:
             else:
                 defer = getattr(det, "defer_calibration_writes", None)
                 with defer() if defer and context else nullcontext(None) as commit:
-                    offer = (det.scan_full(frame, (rect.left, rect.top), bypass_gate=(reason == "manual"))
-                             if full else det.check_strip(frame, rect))
+                    if full:
+                        if reason == "manual":
+                            try:
+                                offer = det.scan_full(frame, (rect.left, rect.top), bypass_gate=True)
+                            except TypeError:
+                                offer = det.scan_full(frame, (rect.left, rect.top))
+                        else:
+                            offer = det.scan_full(frame, (rect.left, rect.top))
+                    else:
+                        offer = det.check_strip(frame, rect)
                     if context and (invalid := self._scan_invalid_reason(context)):
                         self._discard_scan(det, context, invalid)
                         outcome = "stale"
@@ -1272,8 +1301,11 @@ class Engine:
         with getattr(self.store, "_lock", nullcontext()):
             sel = list(self.state.get("selected_augments") or [])
             active_plan = (self.hero_panel(hid) or {}).get("active_plan") if hid else None
-            ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games,
-                                    selected_augments=sel or None, active_plan=active_plan)
+            try:
+                ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games,
+                                        selected_augments=sel or None, active_plan=active_plan)
+            except TypeError:
+                ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games)
         context = offer.get("_scan_context")
         if context and (invalid := self._scan_invalid_reason(context)):
             self._discard_scan(self._detector, context, invalid)

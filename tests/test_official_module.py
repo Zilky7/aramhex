@@ -13,7 +13,7 @@ from conftest import make_dataset
 from lolhex import HOMEPAGE, RELEASES_PAGE, cloud, logupload, official, patch, rank, update
 from lolhex.config import Settings
 from lolhex.data import public
-from lolhex.data.public import RAW_BASE, PublicStore
+from lolhex.data.public import RAW_BASE, PublicStore, resolve_data_sources
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -52,18 +52,20 @@ def test_source_run_only_talks_to_github(tmp_path, outbound):
     with pytest.raises(rank.RankError, match="不是官方安装包"):
         rank.lookup("a#1")
     assert update.check("1.0.0") is None and update.download_page() == RELEASES_PAGE
-    with pytest.raises(update.NotOfficial):
+    with pytest.raises(requests.ConnectionError):
         update.check("1.0.0", strict=True)
     with pytest.raises(patch.NeedFullInstall, match="不是官方安装包"):
         patch.prepare("9.9.9", root=tmp_path)
     store = PublicStore(tmp_path / "data", managed_official=True)
-    assert store.base_urls == [RAW_BASE]
+    assert store.base_urls == resolve_data_sources()
     store.refresh(force=True)
-    assert outbound and all(u.startswith("https://raw.githubusercontent.com/") for u in outbound), outbound
+    assert outbound and all(
+        u.startswith(("https://raw.githubusercontent.com/", "https://api.github.com/")) for u in outbound
+    ), outbound
 
 
 def test_official_data_falls_back_to_github(tmp_path):
-    assert PublicStore(tmp_path / "data").base_urls == ["official://data", RAW_BASE]
+    assert PublicStore(tmp_path / "data").base_urls == ["official://data", *resolve_data_sources()]
 
 
 def test_data_is_synced_through_the_module(tmp_path, monkeypatch, fake_official, outbound):
@@ -86,7 +88,7 @@ def test_data_line_failure_goes_on_to_github(tmp_path, fake_official, outbound, 
     fake_official.down = down
     store = PublicStore(tmp_path / "data", bundled=tmp_path / "none")
     assert store.sync_data(force=True) is False
-    assert outbound and all(u.startswith(RAW_BASE) for u in outbound) and "官网：" in store.sync_error
+    assert outbound and all(any(u.startswith(b) for b in resolve_data_sources()) for u in outbound) and "官网：" in store.sync_error
 
 
 def test_download_rejects_wrong_pieces(monkeypatch, fake_official):

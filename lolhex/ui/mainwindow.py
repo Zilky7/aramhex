@@ -17,7 +17,7 @@ from importlib import resources
 
 from PySide6.QtCore import Qt, QThread, QTimer, Signal
 from PySide6.QtGui import QAction, QIcon, QKeySequence, QPixmap
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QFrame, QGridLayout,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFrame, QGridLayout,
                                QHBoxLayout, QKeySequenceEdit, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QProgressBar, QScrollArea,
                                QPushButton, QSizePolicy, QSystemTrayIcon, QTabWidget, QVBoxLayout, QWidget)
 
@@ -231,6 +231,9 @@ def about_html() -> str:
 
 
 class MainWindow(QMainWindow):
+    _lcu_sync_done = Signal(bool, str)
+    _lcu_test_done = Signal(bool, str)
+
     def __init__(self, engine, overlay):
         super().__init__()
         self.engine = engine
@@ -357,7 +360,21 @@ class MainWindow(QMainWindow):
         w1 = _page()
         l1 = QVBoxLayout(w1)
         l1.setContentsMargins(14, 12, 14, 12)
+        l1.setSpacing(8)
+        hero_actions = QHBoxLayout()
+        hero_actions.setSpacing(8)
+        self.btn_sync_items = QPushButton("一键导入游戏商店装备组")
+        self.btn_sync_items.setEnabled(False)
+        self.btn_sync_items.setToolTip("通过本地 LCU 接口将当前英雄的推荐出装同步到游戏内商店，保留原有自定义装备组。")
+        self.btn_sync_items.clicked.connect(self._sync_items_to_lcu)
+        self.sync_items_status = theme.mark(QLabel(), muted=True)
+        self.sync_items_status.setWordWrap(True)
+        hero_actions.addWidget(self.btn_sync_items)
+        hero_actions.addWidget(self.sync_items_status, 1)
+        l1.addLayout(hero_actions)
         l1.addWidget(self.tab_hero)
+        self._lcu_sync_done.connect(self._on_lcu_sync_done)
+        self._lcu_test_done.connect(self._on_lcu_test_done)
         # 出装、加点很长：放进滚动区，不然标签页按最高的一页定高度，选了英雄后设置页的「检查更新」被挤出窗口
         w1_scroll = QScrollArea()
         w1_scroll.setWidget(w1)
@@ -512,6 +529,25 @@ class MainWindow(QMainWindow):
         self.set_lcu_accept = QCheckBox("自动接受匹配 (LCU)")
         self.set_lcu_accept.setChecked(getattr(s, "lcu_auto_accept", False))
         self.set_lcu_accept.setToolTip("通过本地英雄联盟客户端接口自动接受匹配，支持详情页一键导入商店装备组。")
+        self.btn_preview_mini = QPushButton("预览出装条")
+        self.btn_preview_mini.setToolTip("在屏幕右侧短暂预览迷你贴边出装条的样式与位置。")
+        self.btn_preview_mini.clicked.connect(self._preview_mini_bar)
+        self.set_lcu_delay = QDoubleSpinBox()
+        self.set_lcu_delay.setRange(0.0, 10.0)
+        self.set_lcu_delay.setSingleStep(0.5)
+        self.set_lcu_delay.setDecimals(1)
+        self.set_lcu_delay.setSuffix(" 秒")
+        self.set_lcu_delay.setValue(float(getattr(s, "lcu_auto_accept_delay", 1.0)))
+        self.set_lcu_delay.setToolTip("匹配弹出后延迟几秒自动接受（0~10 秒）。")
+        self.set_lcu_path = QLineEdit(getattr(s, "lcu_league_path", "") or "")
+        self.set_lcu_path.setPlaceholderText("选填：英雄联盟安装目录（自动识别不到客户端时用于兜底）")
+        self.btn_lcu_browse = QPushButton("浏览")
+        self.btn_lcu_browse.clicked.connect(self._browse_lcu_path)
+        self.btn_lcu_test = QPushButton("测试 LCU")
+        self.btn_lcu_test.clicked.connect(self._test_lcu_connection)
+        self.enh_status_label = theme.mark(QLabel("增强接口：待机"), muted=True)
+        self.enh_status_label.setWordWrap(True)
+        self._lcu_test_msg = ""
         preflight = self.engine.ocr_runtime_status()
         pf_text = escape(preflight.get("summary") or "")
         if preflight.get("remediation_url"):
@@ -544,6 +580,8 @@ class MainWindow(QMainWindow):
         for box in (self.set_data, self.set_usage, self.set_mini_bar, self.set_card_gate,
                     self.set_live_client, self.set_lcu_accept):
             box.toggled.connect(self._settings_edited)
+        self.set_lcu_delay.valueChanged.connect(self._settings_edited)
+        self.set_lcu_path.editingFinished.connect(self._settings_edited)
         self.set_auto.toggled.connect(self._autostart_edited)
         self.set_hotkey.keySequenceChanged.connect(self._hotkey_edited)
 
@@ -551,11 +589,32 @@ class MainWindow(QMainWindow):
         enh_grid = QGridLayout(enh_box)
         enh_grid.setContentsMargins(0, 0, 0, 0)
         enh_grid.setHorizontalSpacing(14)
-        enh_grid.setVerticalSpacing(4)
-        enh_grid.addWidget(self.set_mini_bar, 0, 0)
+        enh_grid.setVerticalSpacing(6)
+        mini_row = QHBoxLayout()
+        mini_row.setContentsMargins(0, 0, 0, 0)
+        mini_row.setSpacing(6)
+        mini_row.addWidget(self.set_mini_bar)
+        mini_row.addWidget(self.btn_preview_mini)
+        mini_row.addStretch(1)
+        enh_grid.addLayout(mini_row, 0, 0)
         enh_grid.addWidget(self.set_card_gate, 0, 1)
         enh_grid.addWidget(self.set_live_client, 1, 0)
-        enh_grid.addWidget(self.set_lcu_accept, 1, 1)
+        lcu_row = QHBoxLayout()
+        lcu_row.setContentsMargins(0, 0, 0, 0)
+        lcu_row.setSpacing(6)
+        lcu_row.addWidget(self.set_lcu_accept)
+        lcu_row.addWidget(QLabel("延迟"))
+        lcu_row.addWidget(self.set_lcu_delay)
+        lcu_row.addStretch(1)
+        enh_grid.addLayout(lcu_row, 1, 1)
+        path_row = QHBoxLayout()
+        path_row.setContentsMargins(0, 0, 0, 0)
+        path_row.setSpacing(6)
+        path_row.addWidget(self.set_lcu_path, 1)
+        path_row.addWidget(self.btn_lcu_browse)
+        path_row.addWidget(self.btn_lcu_test)
+        enh_grid.addLayout(path_row, 2, 0, 1, 2)
+        enh_grid.addWidget(self.enh_status_label, 3, 0, 1, 2)
         g.addWidget(label("增强功能"), 11, 0, Qt.AlignTop)
         g.addWidget(enh_box, 11, 1, 1, 2)
         g.addWidget(label("OCR 自检"), 12, 0)
@@ -966,6 +1025,10 @@ class MainWindow(QMainWindow):
         s.card_visual_gate = self.set_card_gate.isChecked()
         s.live_client_enabled = self.set_live_client.isChecked()
         s.lcu_auto_accept = self.set_lcu_accept.isChecked()
+        if hasattr(self, "set_lcu_delay"):
+            s.lcu_auto_accept_delay = float(self.set_lcu_delay.value())
+        if hasattr(self, "set_lcu_path"):
+            s.lcu_league_path = self.set_lcu_path.text().strip()
         usage_changed = s.send_usage != self.set_usage.isChecked()
         s.send_usage = self.set_usage.isChecked()
         cloud.set_install_id(s.install_id if s.send_usage else None)
@@ -1077,10 +1140,8 @@ class MainWindow(QMainWindow):
 
     def _check_failed(self, msg: str):
         logging.getLogger(__name__).warning("检查更新失败：%s", msg)
-        own_build = not official.updatable()  # 自己打的包不自动更新，不是失败
-        box = QMessageBox(QMessageBox.Information if own_build else QMessageBox.Warning, "检查更新",
-                          ("这不是官方安装包，不会自动更新。" if own_build else "检查更新失败，请稍后再试。")
-                          + self._data_line(), parent=self)
+        box = QMessageBox(QMessageBox.Warning, "检查更新",
+                          "检查更新失败，请稍后再试。" + self._data_line(), parent=self)
         b_site = box.addButton("官网下载" if official.available() else "下载页", QMessageBox.ActionRole)
         box.addButton("关闭", QMessageBox.RejectRole)
         box.exec()
@@ -1280,6 +1341,10 @@ class MainWindow(QMainWindow):
         key = (hid, d.get("date"), d.get("data_revision"), d.get("official_revision"),
                d.get("official_origin"), self.engine.icons.version, dd.get("band_effective"), show_win,
                snap.get("selected_plan"), tuple(snap.get("selected_augments") or ())) if d else None
+        if hasattr(self, "btn_sync_items"):
+            self.btn_sync_items.setEnabled(bool(d))
+        if hasattr(self, "enh_status_label"):
+            self._update_enh_status(snap)
         if d and self._panel_hero != key:
             self._panel_hero = key
             self.tab_hero.setText(self._hero_html(d, show_win))
@@ -1289,10 +1354,83 @@ class MainWindow(QMainWindow):
         self._render_offer(snap.get("evaluation"), show_win,
                            (snap.get("offer") or {}).get("pending_columns"))
 
+    def _update_enh_status(self, snap: dict) -> None:
+        parts: list[str] = []
+        lcu_map = {
+            "idle": "LCU：待机",
+            "disconnected": "LCU：未连接（请先打开游戏客户端）",
+            "waiting": "LCU：已连接，等待匹配确认",
+            "accepted": "LCU：已自动接受匹配",
+            "declined": "LCU：检测到手动拒绝，本轮不自动接受",
+            "disabled": "LCU：未开启自动接受",
+        }
+        if snap.get("settings", {}).get("lcu_auto_accept"):
+            st = snap.get("lcu_status") or "idle"
+            parts.append(lcu_map.get(st, f"LCU：{st}"))
+        elif self._lcu_test_msg:
+            parts.append(self._lcu_test_msg)
+        if snap.get("settings", {}).get("live_client_enabled"):
+            live = snap.get("live")
+            if live:
+                lv = live.get("level") or "?"
+                gold = int(live.get("gold") or 0)
+                parts.append(f"局内接口：已连接（{lv} 级 · {gold} 金币）")
+            else:
+                parts.append("局内接口：已开启（进入对局后自动连接 127.0.0.1:2999）")
+        if self._lcu_test_msg and snap.get("settings", {}).get("lcu_auto_accept"):
+            parts.append(self._lcu_test_msg)
+        self.enh_status_label.setText(" ｜ ".join(parts) if parts else "增强接口：已就绪")
+
+    def _preview_mini_bar(self) -> None:
+        bar = getattr(self.overlay, "mini_bar", None)
+        if bar and hasattr(bar, "preview"):
+            bar.preview(duration_s=4.0)
+
+    def _browse_lcu_path(self) -> None:
+        folder = QFileDialog.getExistingDirectory(self, "选择英雄联盟安装目录", self.set_lcu_path.text().strip())
+        if folder:
+            self.set_lcu_path.setText(folder)
+            self._settings_edited()
+
+    def _test_lcu_connection(self) -> None:
+        self.btn_lcu_test.setEnabled(False)
+        self.btn_lcu_test.setText("检测中…")
+        self._settings_edited()
+        def _run():
+            try:
+                res = self.engine.test_lcu_connection()
+                self._lcu_test_done.emit(bool(res.get("ok")), str(res.get("message") or ""))
+            except Exception as e:
+                self._lcu_test_done.emit(False, f"检测失败：{e}")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _on_lcu_test_done(self, ok: bool, msg: str) -> None:
+        self.btn_lcu_test.setEnabled(True)
+        self.btn_lcu_test.setText("测试 LCU")
+        self._lcu_test_msg = msg
+        self.enh_status_label.setText(msg)
+        self.enh_status_label.setStyleSheet("color:#2e9d5b" if ok else "color:#d0533f")
+
+    def _sync_items_to_lcu(self) -> None:
+        self.btn_sync_items.setEnabled(False)
+        self.sync_items_status.setText("正在同步到游戏商店…")
+        def _run():
+            try:
+                res = self.engine.sync_item_sets_to_lcu()
+                self._lcu_sync_done.emit(bool(res.get("ok")), str(res.get("message") or ""))
+            except Exception as e:
+                self._lcu_sync_done.emit(False, f"导入失败：{e}")
+        threading.Thread(target=_run, daemon=True).start()
+
+    def _on_lcu_sync_done(self, ok: bool, msg: str) -> None:
+        self.btn_sync_items.setEnabled(bool(self.engine.snapshot().get("hero_id")))
+        self.sync_items_status.setText(msg)
+        self.sync_items_status.setStyleSheet("color:#2e9d5b" if ok else "color:#d0533f")
+
     def _hero_link_clicked(self, href: str) -> None:
         if href.startswith("select_plan:"):
             self.engine.select_plan(href.split(":", 1)[1])
-            self._refresh()
+            self.refresh()
 
     def _hero_html(self, d, show_win) -> str:
         out = buildview.lines(d, self.engine.icons, show_win, size=28)

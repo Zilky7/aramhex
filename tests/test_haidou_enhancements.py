@@ -291,6 +291,57 @@ class TestDiagnosticsAndSettings(unittest.TestCase):
             self.assertTrue(loaded.lcu_auto_accept)
             self.assertAlmostEqual(loaded.lcu_auto_accept_delay, 2.5)
 
+    def test_update_check_supports_portable_only_release_without_official(self):
+        from unittest.mock import patch
+        from lolhex import update
+
+        class FakeResp:
+            status_code = 200
+            def raise_for_status(self):
+                pass
+            def json(self):
+                return {
+                    "tag_name": "v9.9.9",
+                    "body": "便携版更新",
+                    "html_url": "https://github.com/Zilky7/aramhex/releases/tag/v9.9.9",
+                    "draft": False,
+                    "prerelease": False,
+                    "assets": [{"name": "AramHex-Portable-9.9.9.zip", "size": 100, "browser_download_url": "https://example/p.zip"}],
+                }
+
+        with patch.object(update.official, "updatable", return_value=False), \
+             patch.object(update.requests, "get", return_value=FakeResp()):
+            info = update.check("1.3.0", strict=True)
+        self.assertIsNotNone(info)
+        self.assertEqual(info["version"], "9.9.9")
+        self.assertIsNone(info["url"])
+        self.assertEqual(info["page"], "https://github.com/Zilky7/aramhex/releases/tag/v9.9.9")
+
+    def test_engine_test_lcu_connection(self):
+        from lolhex.engine import Engine
+        from lolhex.game.lcu import LCUAuth
+
+        eng = Engine.__new__(Engine)
+        eng.settings = Settings()
+
+        class FakeLCU:
+            def __init__(self, ok):
+                self._ok = ok
+            def discover(self, force=False):
+                return LCUAuth(port=54321, token="tok", source="cmdline") if self._ok else None
+            def get_gameflow_phase(self):
+                return "Lobby"
+
+        eng._get_lcu_client = lambda: FakeLCU(True)
+        res = eng.test_lcu_connection()
+        self.assertTrue(res["ok"])
+        self.assertEqual(res["port"], 54321)
+        self.assertIn("Lobby", res["message"])
+
+        eng._get_lcu_client = lambda: FakeLCU(False)
+        res_fail = eng.test_lcu_connection()
+        self.assertFalse(res_fail["ok"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -30,7 +30,7 @@ def scene(store, tmp_path, monkeypatch):
     monkeypatch.setattr(window, "is_foreground", lambda hwnd: front[0])
     monkeypatch.setattr(overlay.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(overlay.QCursor, "pos", staticmethod(lambda: cursor[0]))
-    engine = Engine(Settings(overlay_on_demand=True), home=tmp_path, store=store)
+    engine = Engine(Settings(overlay_on_demand=True, mini_build_bar=False), home=tmp_path, store=store)
     engine._set(phase="ingame", hero_id="17")
     ov = overlay.Overlay(engine)
     ov.timer.stop()
