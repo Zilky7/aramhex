@@ -311,53 +311,199 @@ def heartsteel_tip(live_snapshot: dict[str, Any] | None, *, hero_is_melee: bool 
     return None
 
 
-# 海克斯大乱斗经典流派搭配表：(流派名, 简短说明, 核心/联动海克斯名称关键词集合)
-AUGMENT_SYNERGY_ARCHETYPES: tuple[tuple[str, str, tuple[str, ...]], ...] = (
-    (
-        "无限技能流",
-        "高技能急速与普攻减 CD 联动，持续高频甩技能",
-        ("尤里卡", "循环往复", "秘术冲拳", "加速巫术", "急急小子", "回归基本功", "终极刷新", "物法皆修", "灵魂虹吸"),
-    ),
-    (
-        "技能暴击爆发流",
-        "技能可暴击 + 易损/高伤害倍率，一套秒人",
-        ("珠光护手", "易损", "全凭身法", "物法皆修", "魔法飞弹", "终极刷新", "裁决使", "巨人杀手"),
-    ),
-    (
-        "普攻特效走A流",
-        "攻速、额外攻击特效与射程叠加，站桩/拉扯输出拉满",
-        ("双刀流", "台风", "踢踏舞", "接二连三", "利刃华尔兹", "灵巧", "射程", "更长", "罪恶快感", "交响乐"),
-    ),
-    (
-        "肉坦巨兽流",
-        "最大生命值、体型与护盾叠加，越打越肉",
-        ("歌利亚", "巨像的勇气", "坦克引擎", "泰坦的坚决", "钢化", "星界躯体", "坚韧", "死亡之环", "无尽毅力"),
-    ),
-    (
-        "盾奶永动流",
-        "治疗与护盾增幅叠加，拉满团队续航或转伤害",
-        ("风语者", "全心为你", "喂呜喂呜", "神圣干预", "死亡之环", "急救", "圣物"),
-    ),
-    (
-        "灼烧持续伤害流",
-        "技能命中触发高频灼烧与多段伤害",
-        ("炼狱导管", "魔法飞弹", "易损", "尖端发明家", "罪恶快感"),
-    ),
-    (
-        "装备特效流",
-        "大幅缩减装备冷却或强化装备特效收益",
-        ("尖端发明家", "命运之武器", "钢化", "罪恶快感", "任务"),
-    ),
-)
+_DATA_DIR = Path(__file__).resolve().parent / "data"
 
 
-def _match_archetypes(aug_name: str, aug_desc: str = "") -> list[tuple[str, str]]:
-    text = f"{aug_name} {aug_desc}"
+@lru_cache(maxsize=1)
+def _canonical_name_to_id() -> dict[str, str]:
+    """从内置 static_bundled.json 构造「精确中文名 -> 标准海克斯 ID」映射（不做模糊子串匹配）。"""
+    path = _DATA_DIR / "static_bundled.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        augs = data.get("augments") if isinstance(data, dict) else {}
+        return {
+            str(v["name"]).strip(): str(k)
+            for k, v in (augs or {}).items()
+            if isinstance(v, dict) and v.get("name")
+        }
+    except (OSError, ValueError):
+        return {}
+
+
+@lru_cache(maxsize=1)
+def load_augment_synergies() -> dict[str, Any]:
+    """加载 ID 核对后的高置信度海克斯 Combo 与流派库；若用户数据目录有外部覆盖文件则合并优先使用。"""
+    from .config import app_home
+
+    base_path = _DATA_DIR / "augment_synergies.json"
+    data: dict[str, Any] = {"combos": [], "archetypes": []}
+    for candidate in (base_path, app_home() / "data" / "augment_synergies.json"):
+        try:
+            if not candidate.is_file():
+                continue
+            parsed = json.loads(candidate.read_text(encoding="utf-8"))
+            if not isinstance(parsed, dict):
+                continue
+            if isinstance(parsed.get("combos"), list):
+                by_id = {c.get("id"): c for c in data["combos"] if isinstance(c, dict) and c.get("id")}
+                for c in parsed["combos"]:
+                    if isinstance(c, dict) and c.get("id"):
+                        by_id[c["id"]] = c
+                data["combos"] = list(by_id.values())
+            if isinstance(parsed.get("archetypes"), list):
+                by_name = {a.get("name"): a for a in data["archetypes"] if isinstance(a, dict) and a.get("name")}
+                for a in parsed["archetypes"]:
+                    if isinstance(a, dict) and a.get("name"):
+                        by_name[a["name"]] = a
+                data["archetypes"] = list(by_name.values())
+        except (OSError, ValueError):
+            continue
+    return data
+
+
+def _resolve_canonical_id(augment_id: str | None, aug_name: str = "") -> str:
+    """将海克斯 ID 或精确中文名解析为标准海克斯 ID（如 '1048'）。"""
+    aid = str(augment_id or "").strip()
+    syns = load_augment_synergies()
+    known_ids = {
+        str(x)
+        for grp in syns.get("archetypes", [])
+        for x in (grp.get("ids") or ())
+    } | {
+        str(x)
+        for c in syns.get("combos", [])
+        for x in list(c.get("anchors") or ()) + list(c.get("partners") or ())
+    }
+    if aid and aid in known_ids:
+        return aid
+    name = str(aug_name or "").strip()
+    if name:
+        mapped = _canonical_name_to_id().get(name)
+        if mapped:
+            return mapped
+    return aid
+
+
+def _match_archetypes(aug_name: str, aug_desc: str = "", augment_id: str | None = None) -> list[tuple[str, str]]:
+    """严格按核对过的海克斯标准 ID 归类流派（不再使用容易误命中的描述文本关键词）。"""
+    cid = _resolve_canonical_id(augment_id, aug_name)
+    if not cid:
+        return []
     hits: list[tuple[str, str]] = []
-    for title, summary, keywords in AUGMENT_SYNERGY_ARCHETYPES:
-        if any(kw in aug_name for kw in keywords) or sum(1 for kw in keywords if kw in text) >= 2:
-            hits.append((title, summary))
+    for arch in load_augment_synergies().get("archetypes", []):
+        if cid in (arch.get("ids") or ()):
+            hits.append((str(arch["name"]), str(arch.get("summary") or "")))
     return hits
+
+
+def slot_archetypes(store: Any, augment_id: str | None) -> list[str]:
+    """返回某个海克斯命中的高置信度流派标签列表（仅按 ID 精准匹配）。"""
+    if not augment_id:
+        return []
+    augs_dict = getattr(store, "augments", None) or {}
+    meta = augs_dict.get(str(augment_id)) or {}
+    name = meta.get("name") or ""
+    return [title for title, _ in _match_archetypes(name, "", augment_id=str(augment_id))]
+
+
+def _match_true_combo(
+    store: Any,
+    selected_augments: list[str],
+    augment_id: str,
+) -> dict[str, Any] | None:
+    """检查候选海克斯与本局已选海克斯是否构成真 Combo（至少一方为 Combo 核心锚点，另一方为同套搭档）。"""
+    augs_dict = getattr(store, "augments", None) or {}
+    c_meta = augs_dict.get(str(augment_id)) or {}
+    c_cid = _resolve_canonical_id(str(augment_id), c_meta.get("name") or "")
+    if not c_cid:
+        return None
+
+    best_hit: dict[str, Any] | None = None
+    combos = load_augment_synergies().get("combos", [])
+    for sid in selected_augments:
+        if str(sid) == str(augment_id):
+            continue
+        s_meta = augs_dict.get(str(sid)) or {}
+        s_name = s_meta.get("name") or str(sid)
+        s_cid = _resolve_canonical_id(str(sid), s_name)
+        if not s_cid or s_cid == c_cid:
+            continue
+        for combo in combos:
+            anchors = set(str(x) for x in (combo.get("anchors") or ()))
+            partners = set(str(x) for x in (combo.get("partners") or ()))
+            if (s_cid in anchors and c_cid in partners) or (c_cid in anchors and s_cid in partners):
+                bonus = float(combo.get("bonus") or 2.4)
+                if best_hit is None or bonus > best_hit["bonus"]:
+                    best_hit = {
+                        "combo_name": str(combo.get("name") or ""),
+                        "partner_name": s_name,
+                        "bonus": bonus,
+                        "reason": str(combo.get("reason") or ""),
+                    }
+    return best_hit
+
+
+def evaluate_slot_synergy(
+    store: Any,
+    selected_augments: list[str] | None,
+    active_plan: dict[str, Any] | None,
+    augment_id: str | None,
+) -> dict[str, Any]:
+    """综合高置信度真 Combo、同流派 ID 联动与当前成套方案，评估某张候选卡的搭配度与加分。
+    原则：宁缺毋滥，没有可靠联动时不给虚高加分。
+    """
+    archetypes = slot_archetypes(store, augment_id)
+    if not augment_id:
+        return {"archetypes": [], "synergy": None, "synergy_reason": "", "plan_match": None, "matched_archetype": None, "synergy_bonus": 0.0}
+
+    aid = str(augment_id)
+    augs_dict = getattr(store, "augments", None) or {}
+    c_set = set(archetypes)
+
+    synergy_text: str | None = None
+    synergy_reason = ""
+    matched_arch: str | None = None
+    bonus = 0.0
+
+    # 1. 最高优先级：命中经过核对的真 Combo（例如 虚幻武器+秘术冲拳、珠光护手+易损、死亡之环+治疗等）
+    if selected_augments:
+        combo = _match_true_combo(store, list(selected_augments), aid)
+        if combo:
+            matched_arch = combo["combo_name"]
+            synergy_text = f"真Combo「{combo['combo_name']}」· 搭配「{combo['partner_name']}」"
+            synergy_reason = combo["reason"]
+            bonus += combo["bonus"]
+        elif c_set:
+            # 2. 次优先级：与已选海克斯同属一个 ID 核对流派
+            partner_hits: list[tuple[str, str]] = []
+            for sid in selected_augments:
+                if str(sid) == aid:
+                    continue
+                s_meta = augs_dict.get(str(sid)) or {}
+                s_name = s_meta.get("name") or ""
+                s_arches = set(slot_archetypes(store, str(sid)))
+                shared = sorted(c_set & s_arches)
+                if shared:
+                    partner_hits.append((s_name or str(sid), shared[0]))
+            if partner_hits:
+                matched_arch = partner_hits[0][1]
+                partners = list(dict.fromkeys(p[0] for p in partner_hits))[:2]
+                synergy_text = f"搭配「{'/'.join(partners)}」（{matched_arch}）"
+                bonus += 1.5 + 0.5 * min(2, len(partner_hits) - 1)
+
+    # 3. 与当前选中成套流派方案的契合度
+    plan_match = offer_plan_match(active_plan, aid) if active_plan else None
+    if plan_match:
+        bonus += 1.0 if plan_match.startswith("方案核心") else 0.4
+
+    return {
+        "archetypes": archetypes,
+        "synergy": synergy_text,
+        "synergy_reason": synergy_reason,
+        "plan_match": plan_match,
+        "matched_archetype": matched_arch,
+        "synergy_bonus": round(bonus, 2),
+    }
 
 
 def recommend_augment_synergies(
@@ -380,18 +526,41 @@ def recommend_augment_synergies(
     candidates.sort(key=lambda a: (a.get("delta") is None, -(a.get("delta") if a.get("delta") is not None else -999.0)))
 
     if selected:
-        # 收集已选海克斯所属流派
+        combos: list[dict[str, Any]] = []
+        seen_ids: set[str] = set()
+        # 1. 先挑命中高置信度真 Combo 且本英雄胜率不为负的后续海克斯
+        for cand in candidates:
+            if cand.get("delta") is not None and cand["delta"] < -1.5:
+                continue
+            hit = _match_true_combo(store, selected, str(cand["id"]))
+            if not hit:
+                continue
+            seen_ids.add(str(cand["id"]))
+            combos.append({
+                "mode": "followup",
+                "archetype": hit["combo_name"],
+                "id": cand["id"],
+                "name": cand["name"],
+                "delta": cand.get("delta"),
+                "with_names": [hit["partner_name"]],
+                "reason": f"真Combo「{hit['combo_name']}」· 搭配「{hit['partner_name']}」",
+            })
+            if len(combos) >= limit:
+                return combos
+        # 2. 再补充同 ID 流派且本英雄正向胜率的后续海克斯
         active_arch: dict[str, list[str]] = {}
         for sid in selected:
             meta = augs_dict.get(sid) or {}
             sname = meta.get("name") or sid
-            for arch_name, _ in _match_archetypes(sname, meta.get("desc") or ""):
+            for arch_name, _ in _match_archetypes(sname, "", augment_id=sid):
                 active_arch.setdefault(arch_name, []).append(sname)
         if not active_arch:
-            return []
-        combos: list[dict[str, Any]] = []
+            return combos
         for cand in candidates:
-            c_arches = [a for a, _ in _match_archetypes(cand["name"], cand.get("desc") or "") if a in active_arch]
+            cid = str(cand["id"])
+            if cid in seen_ids or (cand.get("delta") is not None and cand["delta"] < -1.0):
+                continue
+            c_arches = [a for a, _ in _match_archetypes(cand["name"], "", augment_id=cid) if a in active_arch]
             if not c_arches:
                 continue
             arch = c_arches[0]
@@ -409,14 +578,12 @@ def recommend_augment_synergies(
                 break
         return combos
 
-    # 未选海克斯时：按本英雄正向胜率（或前排）海克斯聚合流派搭配
+    # 未选海克斯时：按本英雄正向胜率海克斯聚合流派搭配（宁缺毋滥，不纳入负胜率海克斯）
     by_arch: dict[str, list[dict[str, Any]]] = {}
     arch_desc: dict[str, str] = {}
     pool = [c for c in candidates if (c.get("delta") is None or c.get("delta") >= 0.0) and c.get("sample") != "low"][:40]
-    if len(pool) < 6:
-        pool = candidates[:30]
     for cand in pool:
-        for arch_name, summary in _match_archetypes(cand["name"], cand.get("desc") or ""):
+        for arch_name, summary in _match_archetypes(cand["name"], "", augment_id=str(cand["id"])):
             arch_desc[arch_name] = summary
             by_arch.setdefault(arch_name, []).append(cand)
 
@@ -445,27 +612,7 @@ def offer_synergy_for_slot(
     """检查当前三选一/四选一的某张卡是否与已选海克斯形成搭配，返回简短标注文本。"""
     if not augment_id or not selected_augments:
         return None
-    augs_dict = getattr(store, "augments", None) or {}
-    c_meta = augs_dict.get(str(augment_id)) or {}
-    c_name = c_meta.get("name") or ""
-    if not c_name:
-        return None
-    c_arches = {a for a, _ in _match_archetypes(c_name, c_meta.get("desc") or "")}
-    if not c_arches:
-        return None
-    for sid in selected_augments:
-        if str(sid) == str(augment_id):
-            continue
-        s_meta = augs_dict.get(str(sid)) or {}
-        s_name = s_meta.get("name") or ""
-        if not s_name:
-            continue
-        s_arches = {a for a, _ in _match_archetypes(s_name, s_meta.get("desc") or "")}
-        shared = c_arches & s_arches
-        if shared:
-            arch = sorted(shared)[0]
-            return f"搭配「{s_name}」（{arch}）"
-    return None
+    return evaluate_slot_synergy(store, selected_augments, None, augment_id).get("synergy")
 
 
 def _classify_build_style(item_ids: list[str], item_meta: dict[str, dict[str, Any]]) -> tuple[str, tuple[str, ...], str]:
@@ -503,10 +650,10 @@ def _classify_build_style(item_ids: list[str], item_meta: dict[str, dict[str, An
     if counts["tank"] >= 2 and counts["ad"] <= 1 and counts["ap"] <= 1:
         return "肉坦前排流", ("肉坦巨兽流", "盾奶永动流"), "高生命值与双抗承伤开团，优先体型/护盾/回复海克斯"
     if counts["ad"] >= 2 and counts["tank"] >= 1:
-        return "战士半肉流", ("肉坦巨兽流", "无限技能流", "技能暴击爆发流"), "兼顾输出与坦度进场持续作战"
+        return "战士半肉流", ("肉坦巨兽流", "机动突进流", "装备特效流"), "兼顾输出与坦度进场持续作战"
     if counts["ad"] >= 2:
-        return "物理穿甲爆发流", ("技能暴击爆发流", "无限技能流", "装备特效流"), "高物理攻击与穿透秒杀脆皮"
-    return "高胜率常规流", ("无限技能流", "技能暴击爆发流", "装备特效流"), "基于大数据高胜率核心三件搭配的综合方案"
+        return "物理穿甲爆发流", ("机动突进流", "装备特效流", "无限技能流"), "高物理攻击与穿透秒杀脆皮"
+    return "高胜率常规流", ("无限技能流", "装备特效流"), "基于大数据高胜率核心三件搭配的综合方案"
 
 
 def build_playstyle_plans(
@@ -549,18 +696,19 @@ def build_playstyle_plans(
         else:
             title = style_name
 
-        # 按流派匹配本英雄高胜率核心海克斯，不足 3 个用本英雄最高胜率海克斯补足
+        # 按流派匹配本英雄正向胜率海克斯（宁缺毋滥，不塞入负胜率海克斯）
         matched_augs: list[dict[str, Any]] = []
         backup_augs: list[dict[str, Any]] = []
         matched_ids: set[str] = set()
-        for a in reliable_augs:
-            arches = {name for name, _ in _match_archetypes(a["name"], a.get("desc") or "")}
+        positive_augs = [a for a in reliable_augs if a.get("delta") is None or a["delta"] >= 0.0]
+        for a in positive_augs:
+            arches = {name for name, _ in _match_archetypes(a["name"], "", augment_id=str(a["id"]))}
             if arches & set(arch_names):
                 matched_augs.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
                 matched_ids.add(a["id"])
             if len(matched_augs) >= 4:
                 break
-        for a in reliable_augs:
+        for a in positive_augs:
             if a["id"] in matched_ids:
                 continue
             target = matched_augs if len(matched_augs) < 3 else backup_augs
@@ -574,6 +722,7 @@ def build_playstyle_plans(
             "index": idx,
             "title": title,
             "style": style_name,
+            "archetypes": list(arch_names),
             "summary": summary,
             "win": core.get("win"),
             "games": core.get("games"),

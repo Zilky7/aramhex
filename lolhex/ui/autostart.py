@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 
 KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
 NAME = "AramHex"
@@ -12,7 +13,9 @@ def _command() -> str:
     if getattr(sys, "frozen", False):
         return f'"{sys.executable}" --minimized'
     exe = sys.executable.replace("python.exe", "pythonw.exe")
-    return f'"{exe}" -m lolhex --minimized'
+    root = str(Path(__file__).resolve().parents[2])
+    code = f"import sys; sys.path.insert(0, {root!r}); from lolhex.__main__ import main; raise SystemExit(main())"
+    return f'"{exe}" -c "{code}" --minimized'
 
 
 def is_enabled() -> bool:

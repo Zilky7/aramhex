@@ -231,18 +231,20 @@ def evaluate(
             meta = {**meta, "name": chinese_augment_name(aid) or aid}
         r.update(name=display_name(aid, meta.get("name", aid)), rarity=meta.get("rarity"), icon=meta.get("icon"),
                  desc=meta.get("desc", ""))
-        if selected_augments:
-            from .counter import offer_synergy_for_slot
-            syn = offer_synergy_for_slot(store, selected_augments, aid)
-            if syn:
-                r["synergy"] = syn
-                r["reasons"].append(f"搭配推荐：{syn}")
-        if active_plan:
-            from .counter import offer_plan_match
-            pm = offer_plan_match(active_plan, aid)
-            if pm:
-                r["plan_match"] = pm
-                r["reasons"].append(f"成套方案：{pm}")
+        from .counter import evaluate_slot_synergy
+        syn_info = evaluate_slot_synergy(store, selected_augments, active_plan, aid)
+        if syn_info["archetypes"]:
+            r["archetypes"] = syn_info["archetypes"]
+        if syn_info["synergy"]:
+            r["synergy"] = syn_info["synergy"]
+            r["reasons"].append(f"搭配推荐：{syn_info['synergy']}")
+        if syn_info["plan_match"]:
+            r["plan_match"] = syn_info["plan_match"]
+            r["reasons"].append(f"成套方案：{syn_info['plan_match']}")
+        if syn_info["matched_archetype"]:
+            r["matched_archetype"] = syn_info["matched_archetype"]
+        if syn_info["synergy_bonus"] > 0:
+            r["synergy_bonus"] = syn_info["synergy_bonus"]
         if aid == WEAPON_OF_DESTINY and hero_id and hasattr(store, "augment_items"):
             hint = store.augment_items(hero_id, aid)
             if hint:
@@ -376,6 +378,22 @@ def evaluate(
     if not hero_id:
         advice += "（未识别英雄，按全英雄数据）"
 
+    # 基于已有海克斯与流派方案的搭配推荐（独立于纯胜率推荐，不改胜率 verdict/best_index）
+    # 宁缺毋滥：若样本极少或加上流派加分后综合仍明显偏低，不强行推作流派推荐
+    synergy_pool = []
+    for r in scored:
+        bonus = r.get("synergy_bonus") or 0.0
+        if bonus > 0:
+            r["synergy_score"] = round(r["score"] + bonus, 2)
+            if r.get("thin") != "too_few" and r["synergy_score"] >= -0.5 and (r["score"] >= -1.5 or bonus >= 2.2):
+                synergy_pool.append(r)
+    synergy_best = max(synergy_pool, key=lambda r: (r["synergy_score"], r.get("synergy_bonus") or 0.0)) if synergy_pool else None
+    synergy_advice = ""
+    if synergy_best is not None:
+        synergy_best["synergy_best"] = True
+        why = synergy_best.get("synergy") or synergy_best.get("plan_match") or synergy_best.get("matched_archetype") or ""
+        synergy_advice = f"流派推荐「{synergy_best.get('name')}」" + (f"（{why}）" if why else "")
+
     pentakill = pentakill_rates(store, hero_id) if any(a in PENTAKILL for a in slots if a) else None
     return {
         "hero_id": hero_id,
@@ -384,6 +402,8 @@ def evaluate(
         "pentakill": pentakill,
         "best_index": best["index"] if best else None,
         "advice": advice,
+        "synergy_best_index": synergy_best["index"] if synergy_best else None,
+        "synergy_advice": synergy_advice,
         "sources": {"tencent_date": (hero or {}).get("date"), "win_source": label,
                     "data_patch": (ag or {}).get("patch"), "patch": store.static.get("patch")},
     }

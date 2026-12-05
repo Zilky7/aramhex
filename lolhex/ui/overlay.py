@@ -335,8 +335,17 @@ class BadgeLayer(_Layer):
                 meta.insert(0, "样本偏少")
             if not ev.get("hero_id"):  # 只在浮窗里写的话进游戏 5 秒就收起，玩家常常不知道是按全英雄算的
                 meta.insert(0, "未识别英雄 · 按全英雄数据")
+            if not (r.get("synergy_best") or r.get("synergy") or r.get("plan_match")) and r.get("archetypes"):
+                meta.append(r["archetypes"][0])
             if meta:
                 lines.append(" · ".join(meta))
+            if r.get("synergy_best"):
+                why = r.get("synergy") or r.get("plan_match") or r.get("matched_archetype") or ""
+                lines.append(f"★ 流派推荐 · {why}" if why else "★ 流派推荐")
+            elif r.get("synergy"):
+                lines.append(f"⚡ {r['synergy']}")
+            elif r.get("plan_match"):
+                lines.append(f"🎯 {r['plan_match']}")
             # 标题框只是标题文字那么宽（还没校准时）：字长的（尊我为王那句）按字撑开，不让底框比字窄
             w = max(170.0, x1 - x0, fm_big.horizontalAdvance(label) + 20,
                     max((fm_small.horizontalAdvance(ln) for ln in lines), default=0) + 16)
@@ -385,8 +394,11 @@ class BadgeLayer(_Layer):
             p.setPen(color)
             p.drawText(QRect(rect.x(), rect.y() + 4, rect.width(), 24), Qt.AlignHCenter, label)
             p.setFont(f_small)
-            p.setPen(QColor(225, 228, 235))
             for k, ln in enumerate(lines):
+                if ln.startswith(("★ 流派推荐", "⚡ ", "🎯 ")):
+                    p.setPen(QColor(214, 174, 255))
+                else:
+                    p.setPen(QColor(225, 228, 235))
                 p.drawText(QRect(rect.x() + 4, rect.y() + 28 + 18 * k, rect.width() - 8, 18), Qt.AlignHCenter, ln)
             hint = r.get("item_hint")
             if hint:
@@ -1192,6 +1204,9 @@ class ControlPanel(QWidget):
             if pk:
                 parts.append(f"<span style='color:#c9a0ff'>{escape(pk)}</span>")
             if not waiting:
+                syn_advice = ev.get("synergy_advice")
+                if syn_advice:
+                    parts.append(f"<b style='color:#c9a0ff'>★ {escape(str(syn_advice))}</b>")
                 syn_notes = [
                     f"⚡ {escape(str(s['name']))}：{escape(str(s['synergy']))}"
                     for s in (ev.get("slots") or []) if s.get("synergy") and s.get("name")
@@ -1200,11 +1215,11 @@ class ControlPanel(QWidget):
                     f"🎯 {escape(str(s['name']))}：{escape(str(s['plan_match']))}"
                     for s in (ev.get("slots") or []) if s.get("plan_match") and s.get("name")
                 ]
-                if syn_notes or plan_notes:
+                if (syn_notes or plan_notes) and not syn_advice:
                     parts.append("<span style='color:#c9a0ff'>" + "；".join(plan_notes + syn_notes) + "</span>")
                 pick_links = [
-                    f"<a href='pick_aug:{escape(str(s['id']))}' style='color:#62a8ff'>+{escape(str(s['name']))}</a>"
-                    for s in (ev.get("slots") or []) if s.get("id") and s.get("name")
+                    f"<a href='pick_aug:{escape(str(s.get('augment_id') or s.get('id')))}' style='color:#62a8ff'>+{escape(str(s['name']))}</a>"
+                    for s in (ev.get("slots") or []) if (s.get("augment_id") or s.get("id")) and s.get("name")
                 ]
                 if pick_links:
                     parts.append("<span style='color:#aab3c7'>记录已选：</span>" + "　".join(pick_links))

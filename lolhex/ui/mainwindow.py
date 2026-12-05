@@ -388,8 +388,16 @@ class MainWindow(QMainWindow):
         l2.setContentsMargins(14, 12, 14, 12)
         l2.setSpacing(10)
         self.offer_advice = QLabel("未在选海克斯")
+        self.offer_advice.setTextFormat(Qt.RichText)
         self.offer_advice.setWordWrap(True)
         l2.addWidget(self.offer_advice)
+        self.offer_selected_label = QLabel()
+        self.offer_selected_label.setTextFormat(Qt.RichText)
+        self.offer_selected_label.setWordWrap(True)
+        self.offer_selected_label.setTextInteractionFlags(Qt.LinksAccessibleByMouse)
+        self.offer_selected_label.linkActivated.connect(self._hero_link_clicked)
+        self.offer_selected_label.hide()
+        l2.addWidget(self.offer_selected_label)
         grid = QGridLayout()
         self.offer_cards, self.offer_frames = [], []
         for i in range(4):  # 第 4 格只在四选一时显示
@@ -398,6 +406,8 @@ class MainWindow(QMainWindow):
             lab.setWordWrap(True)
             lab.setAlignment(Qt.AlignTop)
             lab.setMinimumWidth(170)
+            lab.setTextInteractionFlags(Qt.TextSelectableByMouse | Qt.LinksAccessibleByMouse)
+            lab.linkActivated.connect(self._hero_link_clicked)
             fr = _card()
             _card_layout(fr).addWidget(lab)
             grid.addWidget(fr, 0, i)
@@ -440,10 +450,10 @@ class MainWindow(QMainWindow):
         s = self.engine.settings
         w = _page()
         outer = QVBoxLayout(w)
-        outer.setContentsMargins(14, 12, 14, 12)
-        outer.setSpacing(10)
+        outer.setContentsMargins(14, 8, 14, 8)
+        outer.setSpacing(6)
         g = QGridLayout()
-        g.setVerticalSpacing(7)
+        g.setVerticalSpacing(5)
         g.setHorizontalSpacing(10)
         g.setColumnStretch(1, 1)
         outer.addLayout(g)
@@ -523,13 +533,13 @@ class MainWindow(QMainWindow):
         self.set_card_gate = QCheckBox("选卡视觉门控")
         self.set_card_gate.setChecked(getattr(s, "card_visual_gate", True))
         self.set_card_gate.setToolTip("整块扫描前校验刷新按钮与卡片边框特征，减少非选卡画面误识别。")
-        self.set_live_client = QCheckBox("局内只读接口增强")
+        self.set_live_client = QCheckBox("局内只读接口")
         self.set_live_client.setChecked(getattr(s, "live_client_enabled", False))
         self.set_live_client.setToolTip("只读接入官方 127.0.0.1:2999 接口：自动认英雄、3/7/11/15 级触发识别、动态对策装与购装进度。")
         self.set_lcu_accept = QCheckBox("自动接受匹配 (LCU)")
         self.set_lcu_accept.setChecked(getattr(s, "lcu_auto_accept", False))
         self.set_lcu_accept.setToolTip("通过本地英雄联盟客户端接口自动接受匹配，支持详情页一键导入商店装备组。")
-        self.btn_preview_mini = QPushButton("预览出装条")
+        self.btn_preview_mini = QPushButton("预览")
         self.btn_preview_mini.setToolTip("在屏幕右侧短暂预览迷你贴边出装条的样式与位置。")
         self.btn_preview_mini.clicked.connect(self._preview_mini_bar)
         self.set_lcu_delay = QDoubleSpinBox()
@@ -537,13 +547,17 @@ class MainWindow(QMainWindow):
         self.set_lcu_delay.setSingleStep(0.5)
         self.set_lcu_delay.setDecimals(1)
         self.set_lcu_delay.setSuffix(" 秒")
+        self.set_lcu_delay.setMaximumWidth(68)
         self.set_lcu_delay.setValue(float(getattr(s, "lcu_auto_accept_delay", 1.0)))
         self.set_lcu_delay.setToolTip("匹配弹出后延迟几秒自动接受（0~10 秒）。")
         self.set_lcu_path = QLineEdit(getattr(s, "lcu_league_path", "") or "")
-        self.set_lcu_path.setPlaceholderText("选填：英雄联盟安装目录（自动识别不到客户端时用于兜底）")
+        self.set_lcu_path.setMinimumWidth(80)
+        self.set_lcu_path.setPlaceholderText("选填：LOL 目录（兜底用）")
+        self.set_lcu_path.setToolTip("选填：英雄联盟安装目录（自动识别不到客户端时用于兜底）")
         self.btn_lcu_browse = QPushButton("浏览")
         self.btn_lcu_browse.clicked.connect(self._browse_lcu_path)
-        self.btn_lcu_test = QPushButton("测试 LCU")
+        self.btn_lcu_test = QPushButton("测试")
+        self.btn_lcu_test.setToolTip("测试本地 LCU 客户端连接状态。")
         self.btn_lcu_test.clicked.connect(self._test_lcu_connection)
         self.enh_status_label = theme.mark(QLabel("增强接口：待机"), muted=True)
         self.enh_status_label.setWordWrap(True)
@@ -566,13 +580,16 @@ class MainWindow(QMainWindow):
         g.addWidget(self.hotkey_label, 4, 0)
         g.addWidget(self.hotkey_box, 4, 1, 1, 2)
         self._show_hotkey_row()
-        # 示意图比下拉框高：左边下拉框下面接着放三个勾选项，示意图在右边占这四行
+        # 示意图比下拉框高：左边下拉框下面接着放勾选项，示意图在右边占这几行
+        has_official = official.available()
+        has_rank = has_official or official.broken()
         g.addWidget(label("三选一标签"), 5, 0)
         g.addWidget(self.set_badge, 5, 1)
         g.addWidget(self.set_auto, 6, 1)
         g.addWidget(self.set_data, 7, 1)
         g.addWidget(self.set_usage, 8, 1)
-        g.addWidget(self.badge_preview, 5, 2, 4, 1, Qt.AlignTop | Qt.AlignRight)
+        self.set_usage.setVisible(has_official)
+        g.addWidget(self.badge_preview, 5, 2, 4 if has_official else 3, 1, Qt.AlignTop | Qt.AlignRight)
 
         # 改了就生效、马上写进设置文件
         for combo in (self.set_lang, self.set_corner, self.set_badge):
@@ -586,42 +603,39 @@ class MainWindow(QMainWindow):
         self.set_hotkey.keySequenceChanged.connect(self._hotkey_edited)
 
         enh_box = QWidget()
-        enh_grid = QGridLayout(enh_box)
-        enh_grid.setContentsMargins(0, 0, 0, 0)
-        enh_grid.setHorizontalSpacing(14)
-        enh_grid.setVerticalSpacing(6)
+        enh_lay = QVBoxLayout(enh_box)
+        enh_lay.setContentsMargins(0, 0, 0, 0)
+        enh_lay.setSpacing(4)
         mini_row = QHBoxLayout()
         mini_row.setContentsMargins(0, 0, 0, 0)
         mini_row.setSpacing(6)
         mini_row.addWidget(self.set_mini_bar)
         mini_row.addWidget(self.btn_preview_mini)
+        mini_row.addWidget(self.set_card_gate)
+        mini_row.addWidget(self.set_live_client)
         mini_row.addStretch(1)
-        enh_grid.addLayout(mini_row, 0, 0)
-        enh_grid.addWidget(self.set_card_gate, 0, 1)
-        enh_grid.addWidget(self.set_live_client, 1, 0)
+        enh_lay.addLayout(mini_row)
         lcu_row = QHBoxLayout()
         lcu_row.setContentsMargins(0, 0, 0, 0)
         lcu_row.setSpacing(6)
         lcu_row.addWidget(self.set_lcu_accept)
         lcu_row.addWidget(QLabel("延迟"))
         lcu_row.addWidget(self.set_lcu_delay)
-        lcu_row.addStretch(1)
-        enh_grid.addLayout(lcu_row, 1, 1)
-        path_row = QHBoxLayout()
-        path_row.setContentsMargins(0, 0, 0, 0)
-        path_row.setSpacing(6)
-        path_row.addWidget(self.set_lcu_path, 1)
-        path_row.addWidget(self.btn_lcu_browse)
-        path_row.addWidget(self.btn_lcu_test)
-        enh_grid.addLayout(path_row, 2, 0, 1, 2)
-        enh_grid.addWidget(self.enh_status_label, 3, 0, 1, 2)
+        lcu_row.addWidget(self.set_lcu_path, 1)
+        lcu_row.addWidget(self.btn_lcu_browse)
+        lcu_row.addWidget(self.btn_lcu_test)
+        enh_lay.addLayout(lcu_row)
+        enh_lay.addWidget(self.enh_status_label)
         g.addWidget(label("增强功能"), 11, 0, Qt.AlignTop)
         g.addWidget(enh_box, 11, 1, 1, 2)
         g.addWidget(label("OCR 自检"), 12, 0)
         g.addWidget(self.ocr_preflight_label, 12, 1, 1, 2)
 
-        # 我的水平：和上面的设置项排成一样的一行
-        rrow = QHBoxLayout()
+        # 我的水平：仅在官方模块可用（支持查分接口）时显示，非官方源码运行下隐藏避免无效入口
+        self.rank_label = label("我的水平")
+        self.rank_box = QWidget()
+        rrow = QHBoxLayout(self.rank_box)
+        rrow.setContentsMargins(0, 0, 0, 0)
         rrow.setSpacing(8)
         self.rank_input = QLineEdit(s.riot_id)
         self.rank_input.setPlaceholderText("名字#编号")
@@ -631,12 +645,14 @@ class MainWindow(QMainWindow):
         self.btn_rank.clicked.connect(self._query_rank)
         rrow.addWidget(self.rank_input, 1)
         rrow.addWidget(self.btn_rank)
-        g.addWidget(label("我的水平"), 9, 0)
-        g.addLayout(rrow, 9, 1, 1, 2)
+        g.addWidget(self.rank_label, 9, 0)
+        g.addWidget(self.rank_box, 9, 1, 1, 2)
         self.rank_result = QLabel()
         self.rank_result.setWordWrap(True)
         g.addWidget(self.rank_result, 10, 1, 1, 2)
         self._show_rank(s.my_rank)
+        for rw in (self.rank_label, self.rank_box, self.rank_result):
+            rw.setVisible(has_rank)
         self._rank_worker = None
         outer.addStretch(1)
         # 版本和检查更新固定在页底，设置项较多时只滚动上面的表单。
@@ -1347,10 +1363,12 @@ class MainWindow(QMainWindow):
             self._update_enh_status(snap)
         if d and self._panel_hero != key:
             self._panel_hero = key
-            self.tab_hero.setText(self._hero_html(d, show_win))
+            sel_augs = snap.get("selected_augment_details")
+            self.tab_hero.setText(self._hero_html(d, show_win, sel_augs) if sel_augs else self._hero_html(d, show_win))
         elif not d:
             self._panel_hero = None
             self.tab_hero.setText("<span style='color:#777'>还没有选英雄</span>")
+        self._render_selected_augs(snap.get("selected_augment_details") or [])
         self._render_offer(snap.get("evaluation"), show_win,
                            (snap.get("offer") or {}).get("pending_columns"))
 
@@ -1431,20 +1449,55 @@ class MainWindow(QMainWindow):
         if href.startswith("select_plan:"):
             self.engine.select_plan(href.split(":", 1)[1])
             self.refresh()
+        elif href.startswith("pick_aug:"):
+            self.engine.select_augment(href.split(":", 1)[1])
+            self.refresh()
+        elif href.startswith("rm_aug:"):
+            self.engine.remove_selected_augment(href.split(":", 1)[1])
+            self.refresh()
+        elif href == "clear_augs":
+            self.engine.clear_selected_augments()
+            self.refresh()
 
-    def _hero_html(self, d, show_win) -> str:
-        out = buildview.lines(d, self.engine.icons, show_win, size=28)
+    def _render_selected_augs(self, sel_augs: list[dict]) -> None:
+        if not hasattr(self, "offer_selected_label"):
+            return
+        if not sel_augs:
+            self.offer_selected_label.hide()
+            return
+        chips = [
+            f"<a href='rm_aug:{escape(str(a['id']))}' style='color:#b8860b'>{escape(str(a['name']))}×</a>"
+            for a in sel_augs
+        ]
+        self.offer_selected_label.setText(
+            "<b>本局已选海克斯：</b>" + "　".join(chips) + "　<a href='clear_augs' style='color:#777'>清空</a>"
+        )
+        self.offer_selected_label.show()
+
+    def _hero_html(self, d, show_win, sel_augs: list[dict] | None = None) -> str:
+        out: list[str] = []
+        if sel_augs:
+            chips = [
+                f"<a href='rm_aug:{escape(str(a['id']))}' style='color:#b8860b'>{escape(str(a['name']))}×</a>"
+                for a in sel_augs
+            ]
+            out.append("<b>本局已选海克斯</b>　" + "　".join(chips) + "　<a href='clear_augs' style='color:#777'>清空</a>")
+        out.extend(buildview.lines(d, self.engine.icons, show_win, size=28))
         out.extend(buildview.extra_lines(d, self.engine.icons, tips=self.engine.snapshot().get("tips"), size=24))
         sk = buildview.skills_line(d, show_win)
         if sk:
             out.append(sk)
+        sel_ids = {str(a.get("id")) for a in (sel_augs or [])}
         top = [a for a in d.get("augments", []) if a.get("delta") is not None and a.get("sample") != "low"]
         top.sort(key=lambda a: -a["delta"])
         if top:
-            out.append("<b>推荐海克斯</b>")
+            out.append("<b>推荐海克斯</b> <span style='color:#777'>（点击「+已选」可按流派联动推荐后续海克斯与装备）</span>")
             for a in top[:8]:
+                aid = str(a.get("id") or "")
+                action = ("<span style='color:#b8860b'>[已选]</span>" if aid in sel_ids
+                          else f"<a href='pick_aug:{escape(aid)}' style='color:#3b7dd8'>+已选</a>") if aid else ""
                 out.append(f"　{a['name']} <span style='color:#777'>{RARITY_CN.get(a.get('rarity'), '')}"
-                           f" {a.get('tier') or ''}</span> <b style='color:#2e9d5b'>{a['delta']:+.1f}</b>")
+                           f" {a.get('tier') or ''}</span> <b style='color:#2e9d5b'>{a['delta']:+.1f}</b> {action}")
         # 每行一段、留点间距：图标行直接换行会上下贴在一起
         return "".join(f"<p style='margin:0 0 5px 0'>{line}</p>" for line in out)
 
@@ -1456,9 +1509,14 @@ class MainWindow(QMainWindow):
             return
         waiting = any(pending or ())
         pk = recommend.pentakill_text(ev.get("pentakill")) if not waiting else ""
+        syn_adv = ev.get("synergy_advice") if not waiting else ""
         advice = "卡片更新中，等待识别确认" if waiting else ev['advice']
-        self.offer_advice.setText(f"<b style='font-size:15px'>{advice}</b>"
-                                  + (f"<br><span style='color:#7a4fd0'>{escape(pk)}</span>" if pk else ""))
+        head_lines = [f"<b style='font-size:15px'>{advice}</b>"]
+        if syn_adv:
+            head_lines.append(f"<b style='color:#7a4fd0'>★ {escape(str(syn_adv))}</b>")
+        if pk:
+            head_lines.append(f"<span style='color:#7a4fd0'>{escape(pk)}</span>")
+        self.offer_advice.setText("<br>".join(head_lines))
         for i, fr in enumerate(getattr(self, "offer_frames", ())):
             fr.setVisible(i < max(3, len(ev["slots"])))
         for lab, r in zip(self.offer_cards, ev["slots"]):
@@ -1472,7 +1530,16 @@ class MainWindow(QMainWindow):
             meta = [RARITY_CN.get(r.get("rarity"), "")]
             if r.get("tier"):
                 meta.append(f"{r['tier']}级")
-            lines.append("<span style='color:#777'>" + " ".join(m for m in meta if m) + "</span>")
+            if r.get("archetypes"):
+                meta.append(r["archetypes"][0])
+            lines.append("<span style='color:#777'>" + " · ".join(m for m in meta if m) + "</span>")
+            if r.get("synergy_best"):
+                why = r.get("synergy") or r.get("plan_match") or r.get("matched_archetype") or ""
+                lines.append(f"<b style='color:#7a4fd0'>★ 流派推荐" + (f" · {escape(why)}" if why else "") + "</b>")
+            elif r.get("synergy"):
+                lines.append(f"<span style='color:#7a4fd0'>⚡ {escape(r['synergy'])}</span>")
+            elif r.get("plan_match"):
+                lines.append(f"<span style='color:#7a4fd0'>🎯 {escape(r['plan_match'])}</span>")
             if r["verdict"] == "nodata":
                 note = recommend.NEW_NOTE if r.get("basis") == "new" else recommend.NODATA_NOTE
                 lines.append(f"<span style='color:#777'>{note}</span>")
@@ -1487,6 +1554,9 @@ class MainWindow(QMainWindow):
                     warn = "⚠ 样本太少" if r.get("thin") == "too_few" else "样本偏少"
                     s += f" · <span style='color:#ff7a6b'>{warn}</span>"
                 lines.append(s)
+            aid = r.get("augment_id")
+            if aid:
+                lines.append(f"<a href='pick_aug:{escape(str(aid))}' style='color:#3b7dd8'>+ 记录为已选</a>")
             lab.setText("<br>".join(lines))
 
     # ---------- 窗口行为 ----------
