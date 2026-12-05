@@ -15,10 +15,18 @@ def _img(path: str, size: int) -> str:
     return f'<img src="{path}" width="{size}" height="{size}" align="middle">'
 
 
-def item(icons, it: dict, size: int) -> str:
-    """装备：只放图标（还没下载好时临时用名字）。"""
+def item(icons, it: dict, size: int, trigger_tags: dict | None = None) -> str:
+    """装备：只放图标（还没下载好时临时用名字）；命中已选海克斯触发机制时附带闪电角标提示。"""
+    iid = str(it.get("id") or "")
     p = icons.local("item", it.get("id"), it.get("icon")) if icons else None
-    return _img(p, size) if p else (it.get("name") or it.get("id") or "")
+    html = _img(p, size) if p else (it.get("name") or iid or "")
+    trig = (trigger_tags or {}).get(iid) if iid else None
+    if trig:
+        reason = escape(str(trig.get("reason") or ""))
+        badge = escape(str(trig.get("badge") or "⚡"))
+        sym = badge[0] if badge else "⚡"
+        html = f"<span title='{reason}'>{html}<b style='color:#f5c542;font-size:11px'>{sym}</b></span>"
+    return html
 
 
 def spell_pair(icons, row: dict, size: int) -> str:
@@ -61,13 +69,14 @@ def lines(d: dict, icons, show_win: bool, size: int = 24, compact: bool = False)
         out.append("<b>召唤师技能</b>")
         out.extend(f"　{spell_pair(icons, s, size)} <span style='color:{GRAY}'>{stat(s)}</span>" for s in sums)
 
+    trigger_tags = d.get("item_trigger_tags") or None
     its = (d.get("item_stats") or [])[: 4 if compact else 6]
     if its:  # 统计数据里的装备（数据里有 hero_items.json 才有）
-        out.append("<b>常出装备</b>　" + "　".join(item(icons, x["item"], size) + wr(x.get("win")) for x in its))
+        out.append("<b>常出装备</b>　" + "　".join(item(icons, x["item"], size, trigger_tags) + wr(x.get("win")) for x in its))
 
     def core(c):
         separator = " → " if c.get("ordered") is True else " + "
-        return separator.join(item(icons, x, size) for x in c.get("items") or []) + wr(c.get("win"))
+        return separator.join(item(icons, x, size, trigger_tags) for x in c.get("items") or []) + wr(c.get("win"))
     cores = b.get("core") or []
     if cores:  # 标出用的是哪档（前 5% 或全体）：官方资料写明时总是标，否则只在选了分段时标
         band = d.get("core_band")
@@ -103,7 +112,8 @@ def plans_lines(d: dict, icons, show_win: bool = True, size: int = 22, *, intera
     else:
         wr = f" <span style='color:{GRAY}'>{_pct(active.get('win'))}</span>" if show_win and active.get("win") is not None else ""
         out.append(f"<b>成套方案</b>　<b style='color:#e7c35a'>{escape(active['title'])}</b>{wr}")
-    core_html = " → ".join(item(icons, x, size) for x in (active.get("core_items") or []))
+    trigger_tags = (d or {}).get("item_trigger_tags") or None
+    core_html = " → ".join(item(icons, x, size, trigger_tags) for x in (active.get("core_items") or []))
     shoe_html = "　" + item(icons, active["shoes"][0], size) if active.get("shoes") else ""
     out.append(f"　<span style='color:{GRAY}'>出装：</span>{core_html}{shoe_html}")
     core_augs = active.get("core_augments") or []
@@ -136,7 +146,21 @@ def extra_lines(d: dict, icons, tips: list[dict] | None = None, size: int = 22) 
                 out.append(f"<b>海克斯搭配</b> <span style='color:#c9a0ff'>[{arch}]</span>　{members}")
     aug_items = (d or {}).get("augment_linked_items") or []
     if aug_items:
-        out.append("<b>海克斯联动</b>　" + "　".join(item(icons, x, size) for x in aug_items[:4]))
+        reasons = []
+        for x in aug_items[:5]:
+            r = str(x.get("reason") or "").strip()
+            if r and r not in reasons:
+                reasons.append(r)
+        hint = f" <span style='color:#c9a0ff'>[{escape(reasons[0])}]</span>" if reasons else ""
+        parts = []
+        for x in aug_items[:5]:
+            icon_html = item(icons, x, size)
+            name = escape(str(x.get("name") or ""))
+            if x.get("trigger_badge") and "<img " in icon_html and name:
+                parts.append(f"{icon_html}<span style='color:{GRAY};font-size:11px'>{name}</span>")
+            else:
+                parts.append(icon_html)
+        out.append(f"<b>海克斯联动</b>{hint}　" + "　".join(parts))
     counters = (d or {}).get("counter_items") or []
     if counters:
         parts = [f"{item(icons, x, size)} <span style='color:{GRAY}'>{escape(x.get('reason') or '')}</span>"

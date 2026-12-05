@@ -1393,23 +1393,24 @@ class MiniBuildBar(_Layer):
         core_source = (active_plan.get("core_items") or []) if active_plan else [
             it for c in (builds.get("core") or [])[:1] for it in (c.get("items") or [])
         ]
+        trigger_tags = d.get("item_trigger_tags") or {}
         for it in core_source:
             if it.get("id") and it["id"] not in seen:
                 seen.add(it["id"])
-                items.append({**it, "tag": "core"})
+                items.append({**it, "tag": "core", "triggered": str(it["id"]) in trigger_tags})
         for sh in (builds.get("shoes") or [])[:1]:
             it = sh.get("item") or {}
             if it.get("id") and it["id"] not in seen:
                 seen.add(it["id"])
-                items.append({**it, "tag": "shoe"})
+                items.append({**it, "tag": "shoe", "triggered": str(it["id"]) in trigger_tags})
         for it in (d.get("augment_linked_items") or [])[:2]:
             if it.get("id") and it["id"] not in seen:
                 seen.add(it["id"])
-                items.append({**it, "tag": "aug"})
+                items.append({**it, "tag": "aug", "triggered": str(it["id"]) in trigger_tags or bool(it.get("trigger_badge"))})
         for it in (d.get("counter_items") or [])[:2]:
             if it.get("id") and it["id"] not in seen:
                 seen.add(it["id"])
-                items.append({**it, "tag": "counter"})
+                items.append({**it, "tag": "counter", "triggered": str(it["id"]) in trigger_tags})
         if not items:
             if self.isVisible():
                 self.hide()
@@ -1420,7 +1421,7 @@ class MiniBuildBar(_Layer):
             badge_text = "可买" if badge_ready else f"-{prog['gold_short']}"
         else:
             badge_ready, badge_text = False, ""
-        key = (rect, tuple((x["id"], x["tag"]) for x in items), badge_text, badge_ready,
+        key = (rect, tuple((x["id"], x["tag"], bool(x.get("triggered"))) for x in items), badge_text, badge_ready,
                getattr(self.engine.icons, "version", 0))
         if key == self._last_key and self.isVisible():
             return
@@ -1476,6 +1477,15 @@ class MiniBuildBar(_Layer):
             p.setBrush(Qt.NoBrush)
             p.setPen(QPen(tag_colors.get(it.get("tag"), QColor(148, 163, 184)), 1.4))
             p.drawRoundedRect(QRectF(rect), 4, 4)
+            if it.get("triggered"):
+                # 右上角闪电角标：提示该装备可触发已选海克斯特效（如虚幻武器 OnHit）
+                dot = QRect(rect.right() - 10, rect.top() - 1, 11, 11)
+                p.setBrush(QColor(15, 23, 42, 220))
+                p.setPen(Qt.NoPen)
+                p.drawEllipse(dot)
+                p.setPen(QColor(245, 197, 66))
+                p.setFont(QFont("Segoe UI Symbol", 7, QFont.Bold))
+                p.drawText(dot, Qt.AlignCenter, "⚡")
             y += icon_px + gap
         if self._badge_text:
             p.setPen(QColor(95, 211, 141) if self._badge_ready else QColor(231, 195, 90))

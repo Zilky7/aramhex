@@ -126,11 +126,15 @@ def hero_panel(
     active_plan = next((p for p in plans if p["key"] == selected_plan_key), plans[0] if plans else None)
     augment_synergies = counter.recommend_augment_synergies(store, augs, selected_augments)
     augment_linked_items = []
+    item_trigger_tags = {}
     counter_items = []
     purchase_progress = None
     if selected_augments or live_snapshot:
         if selected_augments:
-            augment_linked_items = counter.augment_item_recommendations(store, hid, list(selected_augments))
+            augment_linked_items = counter.augment_item_recommendations(
+                store, hid, list(selected_augments), builds=builds, item_stats=item_stats,
+            )
+            item_trigger_tags = counter.augment_trigger_tags(list(selected_augments))
         if live_snapshot and live_snapshot.get("connected"):
             if active_plan and active_plan.get("core_items"):
                 core_ids = [x["id"] for x in active_plan["core_items"] if x.get("id")]
@@ -160,6 +164,7 @@ def hero_panel(
         "active_plan": active_plan,
         "augment_synergies": augment_synergies,
         "augment_linked_items": augment_linked_items,
+        "item_trigger_tags": item_trigger_tags,
         "counter_items": counter_items,
         "purchase_progress": purchase_progress,
     }

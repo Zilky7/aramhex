@@ -17,6 +17,40 @@ from typing import Any
 
 _BUNDLED_DIR = Path(__file__).resolve().parent / "data" / "bundled"
 
+# 精准海克斯 ID → 装备触发机制规则（不依赖可能缺失富文本标签的描述文本）
+# mode="onhit_ability": 技能触发攻击特效（虚幻武器），从 item_metadata.json 的 OnHit 成装中排除仅普攻触发的电刃/飓风
+# mode="onhit_all": 攻击特效高频触发（双刀流、接二连三）
+# items=(...): 显式装备 ID 列表
+_ETHEREAL_EXCLUDE_ONHIT = frozenset({"3085", "3087"})  # 卢安娜的飓风、斯塔缇克电刃（仅普攻/充能触发）
+
+_AUGMENT_ID_ITEM_RULES: dict[str, dict[str, Any]] = {
+    "1029": {
+        "mode": "onhit_ability",
+        "reason": "虚幻武器：技能可触发攻击特效",
+        "badge": "⚡特效",
+    },
+    "1225": {
+        "mode": "onhit_all",
+        "reason": "双刀流：高频触发攻击特效",
+        "badge": "⚡特效",
+    },
+    "1107": {
+        "mode": "onhit_all",
+        "reason": "接二连三：额外触发攻击特效",
+        "badge": "⚡特效",
+    },
+    "1002": {
+        "items": ("3084", "6610", "3157", "3121", "6692", "3100", "3078", "6662"),
+        "reason": "尖端发明家：装备冷却大幅缩减",
+        "badge": "⏱冷却",
+    },
+    "1092": {
+        "items": ("6653", "2503", "3153", "6672", "3115", "6692", "3068", "2502"),
+        "reason": "易损：装备与持续伤害可暴击",
+        "badge": "💥暴击",
+    },
+}
+
 # 常见海克斯关键词 → 经典联动装备 ID 列表（仅作无统计数据时的补充参考）
 _AUGMENT_KEYWORD_ITEMS: tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...] = (
     (("护盾", "治疗", "回复", "圣物", "星界赐福", "风语者"), ("6617", "3107", "3504", "6616"), "治疗/护盾海克斯联动"),
@@ -80,11 +114,126 @@ def _item_info(item_id: str, store_items: dict[str, Any] | None, item_meta: dict
     }
 
 
+def onhit_item_ids(
+    item_metadata: dict[str, dict[str, Any]] | None = None,
+    *,
+    for_ethereal_weapon: bool = False,
+) -> set[str]:
+    """从 item_metadata.json 返回带有官方 OnHit（攻击特效）标签的成装 ID 集合。"""
+    meta = item_metadata if item_metadata is not None else load_bundled_item_metadata()
+    out: set[str] = set()
+    for iid, info in meta.items():
+        if not isinstance(info, dict):
+            continue
+        if int(info.get("total") or 0) < 2000:
+            continue
+        if "OnHit" not in (info.get("types") or ()):
+            continue
+        sid = str(iid)
+        if for_ethereal_weapon and sid in _ETHEREAL_EXCLUDE_ONHIT:
+            continue
+        out.add(sid)
+    return out
+
+
+def augment_trigger_tags(
+    selected_augments: list[str] | tuple[str, ...] | None,
+    *,
+    item_metadata: dict[str, dict[str, Any]] | None = None,
+) -> dict[str, dict[str, str]]:
+    """根据已选海克斯，返回 {item_id: {'badge': ..., 'reason': ...}}，用于装备栏直接高亮可触发装备。"""
+    if not selected_augments:
+        return {}
+    meta = item_metadata if item_metadata is not None else load_bundled_item_metadata()
+    tags: dict[str, dict[str, str]] = {}
+    for aid in selected_augments:
+        rule = _AUGMENT_ID_ITEM_RULES.get(str(aid))
+        if not rule:
+            continue
+        mode = rule.get("mode")
+        if mode == "onhit_ability":
+            ids = onhit_item_ids(meta, for_ethereal_weapon=True)
+        elif mode == "onhit_all":
+            ids = onhit_item_ids(meta, for_ethereal_weapon=False)
+        else:
+            ids = set(rule.get("items") or ())
+        info = {"badge": rule["badge"], "reason": rule["reason"]}
+        for iid in ids:
+            tags.setdefault(str(iid), info)
+    return tags
+
+
+def _infer_hero_profile(
+    builds: dict[str, Any] | None,
+    item_stats: list[dict[str, Any]] | None,
+    item_meta: dict[str, dict[str, Any]],
+) -> tuple[int, int, int, set[str]]:
+    """根据英雄常见出装推断 AP / AD / 坦克倾向，并收集该英雄自然常出的装备 ID。"""
+    ap = ad = tank = 0
+    native_ids: set[str] = set()
+    for c in (builds or {}).get("core") or ():
+        for it in c.get("items") or ():
+            iid = str(it.get("id") or "")
+            if iid:
+                native_ids.add(iid)
+    for row in item_stats or ():
+        it = row.get("item") if isinstance(row, dict) else None
+        iid = str((it or {}).get("id") or "")
+        if iid:
+            native_ids.add(iid)
+    for iid in native_ids:
+        types = set((item_meta.get(iid) or {}).get("types") or ())
+        if "SpellDamage" in types:
+            ap += 1
+        if "Damage" in types or "CriticalStrike" in types:
+            ad += 1
+        if types & _TANK_ITEM_TYPES:
+            tank += 1
+    return ap, ad, tank, native_ids
+
+
+def _score_candidate_for_profile(
+    iid: str,
+    item_meta: dict[str, dict[str, Any]],
+    ap: int,
+    ad: int,
+    tank: int,
+    native_ids: set[str],
+) -> int:
+    """结合英雄定位与常出装给联动装备打分，避免纯法师被优先推荐纯物理装。"""
+    types = set((item_meta.get(iid) or {}).get("types") or ())
+    is_ap = "SpellDamage" in types
+    is_ad = "Damage" in types or "CriticalStrike" in types
+    is_tank = bool(types & _TANK_ITEM_TYPES) or ("Health" in types and not is_ap and not is_ad)
+    score = 0
+    if iid in native_ids:
+        score += 25
+    if ap > ad and ap > 0:
+        if is_ap:
+            score += 15
+        elif is_ad and not is_ap:
+            score -= 10
+    elif ad > ap and ad > 0:
+        if is_ad:
+            score += 15
+        elif is_ap and not is_ad:
+            score -= 10
+    if tank >= 2 and tank >= max(ap, ad):
+        if is_tank or "Health" in types:
+            score += 12
+    # 常用高收益特效装微调（同分时更贴合实战）
+    if iid in ("3115", "3100", "3153", "3091", "6672", "3302", "3078", "3042", "6662"):
+        score += 2
+    return score
+
+
 def augment_item_recommendations(
     store: Any,
     hero_id: str | None,
     selected_augments: list[str],
     *,
+    builds: dict[str, Any] | None = None,
+    item_stats: list[dict[str, Any]] | None = None,
     limit: int = 6,
 ) -> list[dict[str, Any]]:
     """根据已选海克斯列表返回联动推荐装备列表。"""
@@ -94,15 +243,17 @@ def augment_item_recommendations(
     store_items = getattr(store, "items", None) or {}
     augments_dict = getattr(store, "augments", None) or {}
     get_aug_items = getattr(store, "augment_items", None)
+    ap, ad, tank, native_ids = _infer_hero_profile(builds, item_stats, item_meta)
 
     found: dict[str, dict[str, Any]] = {}
     for aid in selected_augments[:4]:
-        meta = augments_dict.get(str(aid)) or {}
-        aug_name = meta.get("name") or str(aid)
+        sid = str(aid)
+        meta = augments_dict.get(sid) or {}
+        aug_name = meta.get("name") or sid
         # 1. 优先读取统计数据里的 hero_augment_items（如命运之武器等）
         if hero_id and callable(get_aug_items):
             try:
-                stats_entry = get_aug_items(hero_id, str(aid))
+                stats_entry = get_aug_items(hero_id, sid)
             except Exception:
                 stats_entry = None
             for row in (stats_entry or {}).get("items") or []:
@@ -114,7 +265,46 @@ def augment_item_recommendations(
                 if aug_name not in entry["sources"]:
                     entry["sources"].append(aug_name)
                     entry["reason"] = f"「{aug_name}」高胜率联动"
-        # 2. 文本/关键词联动补充
+        # 2. 按海克斯 ID 精准绑定装备触发机制（如虚幻武器 -> OnHit 成装）
+        rule = _AUGMENT_ID_ITEM_RULES.get(sid)
+        if rule:
+            mode = rule.get("mode")
+            if mode == "onhit_ability":
+                cand_ids = sorted(onhit_item_ids(item_meta, for_ethereal_weapon=True))
+                # 魔宗(3004)与魔切(3042)重复，推荐列表保留成装魔切即可
+                if "3042" in cand_ids and "3004" in cand_ids:
+                    cand_ids.remove("3004")
+            elif mode == "onhit_all":
+                cand_ids = sorted(onhit_item_ids(item_meta, for_ethereal_weapon=False))
+                if "3042" in cand_ids and "3004" in cand_ids:
+                    cand_ids.remove("3004")
+            else:
+                cand_ids = [str(x) for x in (rule.get("items") or ())]
+            scored_cands = []
+            for iid in cand_ids:
+                if iid not in item_meta and iid not in store_items:
+                    continue
+                rel = _score_candidate_for_profile(iid, item_meta, ap, ad, tank, native_ids)
+                scored_cands.append((rel, iid))
+            scored_cands.sort(key=lambda x: (-x[0], x[1]))
+            # 若已有明显定位匹配（rel >= 0），过滤掉严重跨定位的装备（rel < 0）
+            positive = [x for x in scored_cands if x[0] >= 0]
+            chosen = (positive or scored_cands)[:limit]
+            for rel, iid in chosen:
+                info = _item_info(iid, store_items, item_meta)
+                prio = 80 + rel
+                entry = found.setdefault(
+                    iid,
+                    {**info, "sources": [], "priority": prio, "reason": rule["reason"], "trigger_badge": rule["badge"]},
+                )
+                if prio > entry["priority"]:
+                    entry["priority"] = prio
+                    entry["reason"] = rule["reason"]
+                    entry["trigger_badge"] = rule["badge"]
+                if aug_name not in entry["sources"]:
+                    entry["sources"].append(aug_name)
+            continue
+        # 3. 文本/关键词联动补充
         text = f"{aug_name} {meta.get('desc') or ''}"
         for keywords, item_ids, reason in _AUGMENT_KEYWORD_ITEMS:
             if any(kw in text for kw in keywords):

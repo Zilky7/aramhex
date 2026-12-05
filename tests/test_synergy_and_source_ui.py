@@ -95,6 +95,64 @@ def test_autostart_command_contains_repo_root():
     assert "lolhex.__main__" in cmd
 
 
+def test_ethereal_weapon_onhit_items_and_profile_filtering():
+    eth_ids = counter.onhit_item_ids(for_ethereal_weapon=True)
+    assert {"3115", "3100", "3153", "3091", "6672"}.issubset(eth_ids)
+    assert "3085" not in eth_ids and "3087" not in eth_ids
+
+    store = SimpleNamespace(
+        augments={"1029": {"name": "虚幻武器", "desc": "你的技能可施加。每个目标有1秒冷却时间。"}},
+        items={},
+    )
+    ap_builds = {"core": [{"items": [{"id": "6653"}, {"id": "3089"}, {"id": "3115"}]}]}
+    ap_recs = counter.augment_item_recommendations(store, "17", ["1029"], builds=ap_builds)
+    ap_ids = [x["id"] for x in ap_recs]
+    assert "3115" in ap_ids and "3100" in ap_ids
+    assert ap_ids[0] == "3115"  # 本英雄常规出装里的 OnHit 装优先排第一
+    assert "3153" not in ap_ids  # 纯物理装不会混入纯法师推荐
+    assert all("虚幻武器" in (x.get("reason") or "") for x in ap_recs)
+
+    ad_builds = {"core": [{"items": [{"id": "3153"}, {"id": "3031"}, {"id": "3036"}]}]}
+    ad_recs = counter.augment_item_recommendations(store, "157", ["1029"], builds=ad_builds)
+    ad_ids = [x["id"] for x in ad_recs]
+    assert ad_ids[0] == "3153"
+    assert "3100" not in ad_ids
+
+
+def test_buildview_highlights_ethereal_weapon_trigger_items():
+    from lolhex.ui import buildview
+
+    tags = counter.augment_trigger_tags(["1029"])
+    assert "3115" in tags and "3089" not in tags
+    assert "虚幻武器" in tags["3115"]["reason"]
+
+    panel_data = {
+        "builds": {
+            "core": [{
+                "ordered": True,
+                "items": [
+                    {"id": "3115", "name": "纳什之牙"},
+                    {"id": "3089", "name": "灭世者的死亡之帽"},
+                ],
+            }],
+        },
+        "item_trigger_tags": tags,
+        "augment_linked_items": [
+            {"id": "3115", "name": "纳什之牙", "reason": "虚幻武器：技能可触发攻击特效", "trigger_badge": "⚡特效"},
+            {"id": "3100", "name": "巫妖之祸", "reason": "虚幻武器：技能可触发攻击特效", "trigger_badge": "⚡特效"},
+        ],
+    }
+    lines = buildview.lines(panel_data, None, show_win=True)
+    core_line = next(line for line in lines if "纳什之牙" in line)
+    assert "纳什之牙<b style='color:#f5c542;font-size:11px'>⚡</b>" in core_line
+    assert "灭世者的死亡之帽<b" not in core_line
+
+    extra = buildview.extra_lines(panel_data, None)
+    aug_line = next(line for line in extra if "海克斯联动" in line)
+    assert "虚幻武器：技能可触发攻击特效" in aug_line
+    assert "纳什之牙纳什之牙" not in aug_line
+
+
 @pytest.mark.source
 def test_source_mode_hides_unavailable_official_settings(tmp_path, monkeypatch):
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")
