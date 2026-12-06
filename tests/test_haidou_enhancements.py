@@ -132,6 +132,20 @@ class TestLCUModule(unittest.TestCase):
         self.assertEqual(ctrl.tick(enabled=True), "accepted")
         self.assertEqual(fake.accepted_calls, 1)
 
+        # 秒退/拒接后秒排：轮询未扫到中间非 ReadyCheck 阶段，但 playerResponse 回到 None 且 timer 重置
+        fake.rc = {"state": "InProgress", "playerResponse": "None", "timer": 0.5}
+        now[0] += 1.0
+        self.assertEqual(ctrl.tick(enabled=True), "scheduled")
+        now[0] += 1.6
+        self.assertEqual(ctrl.tick(enabled=True), "accepted")
+        self.assertEqual(fake.accepted_calls, 2)
+
+        # 手动拒绝后本轮不会强制接受
+        fake.rc = {"state": "InProgress", "playerResponse": "Declined", "timer": 3.0}
+        now[0] += 1.0
+        self.assertEqual(ctrl.tick(enabled=True), "declined")
+        self.assertEqual(fake.accepted_calls, 2)
+
 
 class TestCounterAndPurchaseProgress(unittest.TestCase):
     def test_counter_items_and_purchase_progress(self):

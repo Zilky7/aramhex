@@ -286,7 +286,7 @@ class LCUClient:
         if not self.ensure_auth():
             return None
         status, data = self._request("GET", "/lol-gameflow/v1/gameflow-phase")
-        if status == 401:
+        if status in (0, 401):
             self.auth = None
             if self.discover(force=True):
                 status, data = self._request("GET", "/lol-gameflow/v1/gameflow-phase")
@@ -353,11 +353,17 @@ class AutoAcceptController:
         self._clock = clock
         self._round_seen_at: float | None = None
         self._round_done: bool = False
+        self._accepted_at: float | None = None
+        self._last_timer: float | None = None
+        self._last_resp: str | None = None
         self.last_status: str = "idle"
 
     def reset_round(self) -> None:
         self._round_seen_at = None
         self._round_done = False
+        self._accepted_at = None
+        self._last_timer = None
+        self._last_resp = None
 
     def tick(self, *, enabled: bool, delay_seconds: float | None = None) -> str:
         if delay_seconds is not None:
@@ -376,7 +382,19 @@ class AutoAcceptController:
             self.reset_round()
             self.last_status = "idle"
             return self.last_status
+        now = self._clock()
         resp = rc.get("playerResponse")
+        raw_timer = rc.get("timer")
+        timer = float(raw_timer) if isinstance(raw_timer, (int, float)) else None
+        # 秒退/拒接后秒排可能连续两次轮询都是 ReadyCheck：
+        # 若计时器回落，或 playerResponse 从 Accepted/Declined 变回 None，说明已进入新一轮匹配确认
+        if (
+            (timer is not None and self._last_timer is not None and timer + 0.5 < self._last_timer)
+            or (resp == "None" and self._last_resp in ("Accepted", "Declined"))
+        ):
+            self.reset_round()
+        self._last_timer = timer
+        self._last_resp = resp if isinstance(resp, str) else None
         if resp == "Accepted":
             self._round_done = True
             self.last_status = "accepted"
@@ -386,8 +404,12 @@ class AutoAcceptController:
             self.last_status = "declined"
             return self.last_status
         if self._round_done:
-            return self.last_status
-        now = self._clock()
+            # 刚发完 accept 的短窗口内避免重复 POST；超过 1.5 秒仍为 None 则视为新一轮或上次未生效，允许重新接受
+            if self._accepted_at is not None and now - self._accepted_at < 1.5:
+                return self.last_status
+            self._round_done = False
+            self._accepted_at = None
+            self._round_seen_at = now
         if self._round_seen_at is None:
             self._round_seen_at = now
         if now - self._round_seen_at < self.delay_seconds:
@@ -396,6 +418,7 @@ class AutoAcceptController:
         ok = self.client.accept_ready_check()
         if ok:
             self._round_done = True
+            self._accepted_at = now
             self.last_status = "accepted"
             log.info("LCU：已自动接受对局匹配")
         else:
