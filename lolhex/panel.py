@@ -122,8 +122,20 @@ def hero_panel(
     official = status.get("official") or {}
 
     from . import counter
-    plans = counter.build_playstyle_plans(store, builds, augs, item_stats)
-    active_plan = next((p for p in plans if p["key"] == selected_plan_key), plans[0] if plans else None)
+    plans = counter.build_playstyle_plans(store, builds, augs, item_stats, hero_id=hid)
+    active_plan = next((p for p in plans if p["key"] == selected_plan_key), None)
+    if active_plan is None and selected_augments and plans:
+        sel_set = {str(x) for x in selected_augments}
+        def _plan_match_score(p: dict) -> tuple[int, int]:
+            c_hit = sum(1 for a in (p.get("core_augments") or ()) if str(a.get("id")) in sel_set)
+            b_hit = sum(1 for a in (p.get("backup_augments") or ()) if str(a.get("id")) in sel_set)
+            return (c_hit * 2 + b_hit, -int(p.get("index") or 0))
+        best_p = max(plans, key=_plan_match_score)
+        if _plan_match_score(best_p)[0] > 0:
+            active_plan = best_p
+    if active_plan is None:
+        active_plan = plans[0] if plans else None
+    trap_items = counter.evaluate_trap_items(store, hid)
     augment_synergies = counter.recommend_augment_synergies(store, augs, selected_augments)
     augment_linked_items = []
     item_trigger_tags = {}
@@ -166,5 +178,6 @@ def hero_panel(
         "augment_linked_items": augment_linked_items,
         "item_trigger_tags": item_trigger_tags,
         "counter_items": counter_items,
+        "trap_items": trap_items,
         "purchase_progress": purchase_progress,
     }

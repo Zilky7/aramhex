@@ -180,6 +180,12 @@ def _cards(slots) -> str:
     return "四张" if len(slots) == 4 else "三张"
 
 
+_EARLY_SCALING_AUGMENTS = frozenset({
+    "1353", "1390", "1152", "1204", "7010", "1081", "1375", "1373",
+    "1136", "1054", "1338", "1041", "1237", "1238", "1243",
+})
+
+
 def evaluate(
     store,
     hero_id: str | None,
@@ -188,6 +194,7 @@ def evaluate(
     *,
     selected_augments: list[str] | None = None,
     active_plan: dict | None = None,
+    slot_order: int | None = None,
 ) -> dict:
     # 重算也会由界面点击触发；网络更新交给 Engine 的后台预取。
     hero = store.hero(hero_id, allow_network=False) if hero_id else None
@@ -217,6 +224,14 @@ def evaluate(
     global_mean = (sum(g["win"] * g["games"] for g in global_augs.values() if g.get("games")) / total_games
                    if total_games else None)
 
+    hero_builds = (hero or {}).get("builds")
+    hero_item_rows = None
+    if hero_id and hasattr(store, "hero_items"):
+        try:
+            hero_item_rows = (store.hero_items(hero_id) or ([], ""))[0][:6]
+        except Exception:
+            hero_item_rows = None
+
     results = []
     for idx, aid in enumerate(slots):
         r: dict = {"index": idx, "augment_id": aid, "score": None, "basis": None,
@@ -231,7 +246,7 @@ def evaluate(
             meta = {**meta, "name": chinese_augment_name(aid) or aid}
         r.update(name=display_name(aid, meta.get("name", aid)), rarity=meta.get("rarity"), icon=meta.get("icon"),
                  desc=meta.get("desc", ""))
-        from .counter import evaluate_slot_synergy
+        from .counter import augment_item_recommendations, evaluate_slot_synergy
         syn_info = evaluate_slot_synergy(store, selected_augments, active_plan, aid)
         if syn_info["archetypes"]:
             r["archetypes"] = syn_info["archetypes"]
@@ -249,6 +264,21 @@ def evaluate(
             hint = store.augment_items(hero_id, aid)
             if hint:
                 r["item_hint"] = hint
+        linked_items = augment_item_recommendations(
+            store, hero_id, [aid], builds=hero_builds, item_stats=hero_item_rows, limit=3,
+        )
+        if linked_items:
+            r["linked_items"] = [
+                {
+                    "id": x["id"],
+                    "name": x["name"],
+                    "icon": x.get("icon", ""),
+                    "reason": x.get("reason", ""),
+                    "trigger_badge": x.get("trigger_badge", ""),
+                }
+                for x in linked_items[:3]
+            ]
+            r["reasons"].append("联动装备：" + "、".join(x["name"] for x in linked_items[:3]))
         if aid in excluded:
             r.update(verdict="nodata", basis="excluded")
             r["reasons"].append(NODATA_NOTE)
@@ -344,6 +374,31 @@ def evaluate(
             r["reasons"].append("同屏有样本充足的海克斯，不作首选")
         if g < RELIABLE_GAMES and r.get("thin") != "too_few":
             r["reasons"].append(f"只有 {g} 局，样本偏少，胜率偶然性大，仅供参考")
+
+    eff_slot = slot_order if slot_order is not None else (len(selected_augments) + 1 if selected_augments else None)
+    for r in scored:
+        if r.get("thin") == "too_few":
+            continue
+        aid = str(r.get("augment_id") or "")
+        sc = r.get("score")
+        if hero_id and r.get("basis") == "hero_win" and sc is not None:
+            if sc >= 3.0:
+                r["fit_tag"] = f"强适配 {sc:+.1f}%"
+            elif sc <= -3.0:
+                r["fit_tag"] = f"不适配 {sc:+.1f}%"
+        pick = r.get("pick")
+        if pick is None and aid in global_augs:
+            pick = global_augs[aid].get("pick")
+        if pick is not None and sc is not None:
+            if pick < 0.015 and sc >= 3.0:
+                r["meta_tag"] = "💎 冷门黑马"
+            elif pick >= 0.05 and sc <= -2.0:
+                r["meta_tag"] = "⚠ 热门偏弱"
+        if eff_slot is not None and aid in _EARLY_SCALING_AUGMENTS:
+            if eff_slot == 1:
+                r["timing_tag"] = "⏰ 前期必拿"
+            elif eff_slot >= 3:
+                r["timing_tag"] = "⏰ 偏晚慎拿"
 
     pool = [r for r in scored if not r.get("thin")] or scored
     best = max(pool, key=lambda r: r["score"]) if pool else None

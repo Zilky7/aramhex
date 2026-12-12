@@ -1580,6 +1580,14 @@ class MainWindow(QMainWindow):
             if r.get("archetypes"):
                 meta.append(r["archetypes"][0])
             lines.append("<span style='color:#777'>" + " · ".join(m for m in meta if m) + "</span>")
+            tag_parts = []
+            for t_val in (r.get("fit_tag"), r.get("meta_tag"), r.get("timing_tag")):
+                if not t_val:
+                    continue
+                t_col = "#d0533f" if t_val.startswith(("不适配", "⚠", "⏰ 偏晚")) else "#2e9d5b"
+                tag_parts.append(f"<b style='color:{t_col}'>{escape(t_val)}</b>")
+            if tag_parts:
+                lines.append(" · ".join(tag_parts))
             if r.get("synergy_best"):
                 why = r.get("synergy") or r.get("plan_match") or r.get("matched_archetype") or ""
                 lines.append(f"<b style='color:#7a4fd0'>★ 流派推荐" + (f" · {escape(why)}" if why else "") + "</b>")
@@ -1587,6 +1595,16 @@ class MainWindow(QMainWindow):
                 lines.append(f"<span style='color:#7a4fd0'>⚡ {escape(r['synergy'])}</span>")
             elif r.get("plan_match"):
                 lines.append(f"<span style='color:#7a4fd0'>🎯 {escape(r['plan_match'])}</span>")
+            linked = r.get("linked_items") or []
+            if linked:
+                badge_prefix = escape(str(linked[0].get("trigger_badge") or "🔗联动"))
+                names = "、".join(escape(str(x["name"])) for x in linked[:3] if x.get("name"))
+                if names:
+                    lines.append(f"<span style='color:#b8860b'><b>{badge_prefix}</b>：{names}</span>")
+            elif r.get("item_hint") and (r["item_hint"].get("items") or []):
+                names = "、".join(escape(str(x["name"])) for x in r["item_hint"]["items"][:3] if x.get("name"))
+                if names:
+                    lines.append(f"<span style='color:#b8860b'><b>🔗联动</b>：{names}</span>")
             if r["verdict"] == "nodata":
                 note = recommend.NEW_NOTE if r.get("basis") == "new" else recommend.NODATA_NOTE
                 lines.append(f"<span style='color:#777'>{note}</span>")

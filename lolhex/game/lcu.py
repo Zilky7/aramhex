@@ -310,6 +310,35 @@ class LCUClient:
         status, data = self._request("GET", "/lol-summoner/v1/current-summoner")
         return data if (200 <= status < 300 and isinstance(data, dict)) else None
 
+    def get_current_champion(self) -> str | None:
+        """读取选人阶段当前玩家自己锁定/选中的英雄 ID（比截图 OCR 更实时准确）。"""
+        if not self.ensure_auth():
+            return None
+        status, data = self._request("GET", "/lol-champ-select/v1/current-champion")
+        if 200 <= status < 300 and isinstance(data, int) and data > 0:
+            return str(data)
+        return None
+
+    def has_managed_item_set(self) -> bool | None:
+        """检查客户端当前是否已存在 AramHex 托管的商店装备组。"""
+        if not self.ensure_auth():
+            return None
+        summoner = self.get_current_summoner()
+        sid = (summoner or {}).get("summonerId") or (summoner or {}).get("accountId") or (summoner or {}).get("id")
+        if not sid:
+            return None
+        st_get, payload = self._request("GET", f"/lol-item-sets/v1/item-sets/{sid}/sets")
+        if not (200 <= st_get < 300) or not isinstance(payload, dict):
+            return None
+        existing = payload.get("itemSets") if isinstance(payload.get("itemSets"), list) else []
+        return any(
+            isinstance(x, dict) and (
+                str(x.get("uid") or "").startswith(MANAGED_UID_PREFIX)
+                or str(x.get("title") or "").startswith(MANAGED_TITLE_PREFIX)
+            )
+            for x in existing
+        )
+
     def sync_item_sets(self, hero_id: int | str, hero_name: str, blocks: list[dict[str, Any]]) -> dict[str, Any]:
         """写入推荐装备组到游戏客户端商店。"""
         if not self.discover(force=self.auth is None):

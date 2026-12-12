@@ -181,6 +181,9 @@ class Engine:
         self._live_client = None
         self._lcu_client = None
         self._auto_accept = None
+        self._last_lcu_cs_poll = 0.0
+        self._last_synced_lcu_hero: str | None = None
+        self._lcu_has_managed_sets: bool | None = None
         self._last_live_level: int | None = None
         self._live_scan_until: float = 0.0
         self._ocr_preflight: dict | None = None
@@ -385,7 +388,19 @@ class Engine:
 
     def sync_item_sets_to_lcu(self, hero_key=None) -> dict:
         """将当前英雄的推荐出装（核心三件 + 鞋子 + 出门装 + 海克斯联动/对策装）一键导入游戏商店装备组。"""
-        hid = self.store.resolve_hero(hero_key) if hero_key else self.state.get("hero_id")
+        cli = self._get_lcu_client()
+        hid = self.store.resolve_hero(hero_key) if hero_key else None
+        if not hid and cli.discover(force=cli.auth is None) and cli.get_gameflow_phase() == "ChampSelect":
+            get_champ = getattr(cli, "get_current_champion", None)
+            lcu_cid = get_champ() if callable(get_champ) else None
+            if lcu_cid:
+                resolved = self.store.resolve_hero(lcu_cid)
+                if resolved:
+                    hid = resolved
+                    self._manual_hero = False
+                    self._set_hero_auto(hid, "lcu")
+        if not hid:
+            hid = self.state.get("hero_id")
         if not hid:
             return {"ok": False, "message": "请先识别或选择一个英雄后再导入商店装备组"}
         d = self.hero_panel(hid)
@@ -417,7 +432,12 @@ class Engine:
         item_stats = d.get("item_stats") or []
         if item_stats:
             blocks.append({"type": "高胜率常出装备", "items": [x["item"]["id"] for x in item_stats[:6] if x.get("item")]})
-        return self._get_lcu_client().sync_item_sets(hid, hero_name, blocks)
+        res = cli.sync_item_sets(hid, hero_name, blocks)
+        if res.get("ok"):
+            self._last_synced_lcu_hero = str(hid)
+            self._lcu_has_managed_sets = True
+            log.info("LCU：%s", res.get("message"))
+        return res
 
     def hero_panel(self, hero_key) -> dict | None:
         # Qt 定时刷新调用这里：资料缺失/过期也只读缓存和内置数据。
@@ -608,6 +628,7 @@ class Engine:
         if phase == "client":
             if getattr(self.settings, "lcu_auto_accept", False):
                 self._poll_lcu_auto_accept()
+            self._poll_lcu_champ_select()
         if phase == "client" and win.is_foreground(client):
             self._champ_select_scan(client)
             # 画面没变的位置直接复用上次结果，所以可以扫得很勤
@@ -673,6 +694,35 @@ class Engine:
             delay_seconds=float(getattr(self.settings, "lcu_auto_accept_delay", 1.0)),
         )
         self._set(lcu_status=status)
+
+    def _poll_lcu_champ_select(self) -> None:
+        """选人阶段通过 LCU 实时同步当前英雄，并在已有托管装备组时自动更新商店出装，避免沿用上一把的旧英雄。"""
+        now = time.monotonic()
+        if now - getattr(self, "_last_lcu_cs_poll", 0.0) < 2.0:
+            return
+        self._last_lcu_cs_poll = now
+        cli = self._get_lcu_client()
+        if not cli.discover(force=False):
+            return
+        if cli.get_gameflow_phase() != "ChampSelect":
+            self._last_synced_lcu_hero = None
+            return
+        get_champ = getattr(cli, "get_current_champion", None)
+        lcu_cid = get_champ() if callable(get_champ) else None
+        hid = self.store.resolve_hero(lcu_cid) if lcu_cid else None
+        if not hid:
+            return
+        if not self._manual_hero and self.state.get("hero_id") != hid:
+            self._set_hero_auto(hid, "lcu")
+            self._set(hero_candidates=[])
+        if getattr(self, "_last_synced_lcu_hero", None) != hid:
+            has_fn = getattr(cli, "has_managed_item_set", None)
+            if getattr(self, "_lcu_has_managed_sets", None) is None and callable(has_fn):
+                self._lcu_has_managed_sets = has_fn()
+            if self._lcu_has_managed_sets:
+                res = self.sync_item_sets_to_lcu(hid)
+                if res.get("ok"):
+                    self._last_synced_lcu_hero = hid
 
     def _set_hero_auto(self, hid: str, source: str) -> None:
         if self.state["hero_id"] != hid:
@@ -832,6 +882,8 @@ class Engine:
             self._last_eval_log = None
             self._last_live_level = None
             self._live_scan_until = 0.0
+            self._last_synced_lcu_hero = None
+            self._lcu_has_managed_sets = None
             self._panel_cache = (None, None)
             self._evaluation_revision += 1
             self.state.update(hero_id=None, hero_source=None, hero_candidates=[],
@@ -1446,10 +1498,15 @@ class Engine:
             return None
         with getattr(self.store, "_lock", nullcontext()):
             sel = list(self.state.get("selected_augments") or [])
+            live = self.state.get("live")
+            lv = int(live.get("level") or 0) if isinstance(live, dict) and live.get("connected") else 0
+            lv_order = 4 if lv >= 15 else 3 if lv >= 11 else 2 if lv >= 7 else 1 if lv >= 3 else 0
+            slot_order = max(len(sel) + 1 if sel else 0, lv_order) or None
             active_plan = (self.hero_panel(hid) or {}).get("active_plan") if hid else None
             try:
                 ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games,
-                                        selected_augments=sel or None, active_plan=active_plan)
+                                        selected_augments=sel or None, active_plan=active_plan,
+                                        slot_order=slot_order)
             except TypeError:
                 ev = recommend.evaluate(self.store, hid, slots, self.settings.smoothing_games)
         context = offer.get("_scan_context")

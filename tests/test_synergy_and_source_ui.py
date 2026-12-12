@@ -153,6 +153,252 @@ def test_buildview_highlights_ethereal_weapon_trigger_items():
     assert "纳什之牙纳什之牙" not in aug_line
 
 
+def test_offer_cards_show_augment_linked_items():
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from lolhex.ui.overlay import BadgeLayer
+
+    store = _fake_store()
+    store.augments["1029"] = {"name": "虚幻武器", "rarity": "gold", "desc": "技能可触发攻击特效。"}
+    store.hero = lambda hid, allow_network=False: {
+        "augments": [],
+        "builds": {"core": [{"items": ["3115", "3100", "3089"], "win": 0.54}]},
+    }
+    ev = recommend.evaluate(store, "17", ["1029", "1041", "1007"])
+    slot0 = ev["slots"][0]
+    linked = slot0.get("linked_items") or []
+    assert linked
+    assert linked[0]["trigger_badge"] == "⚡特效"
+    assert any(x["id"] in ("3115", "3100") for x in linked)
+    assert any("联动装备：" in r for r in slot0["reasons"])
+
+    badges = BadgeLayer()
+    badges.target_h = 1080
+    snap = {
+        "evaluation": ev,
+        "offer": {"boxes": [(100, 300, 300, 360), (400, 300, 600, 360), (700, 300, 900, 360)]},
+        "settings": {"show_winrate": True, "badge_position": "top"},
+    }
+    layout = badges._badge_layout(snap)
+    _, _, _, lines, _, _, _, _, _ = layout[0]
+    assert any(ln.startswith("⚡特效：") for ln in lines)
+    badges.deleteLater()
+    app.processEvents()
+
+
+def test_anti_combo_warns_against_negative_synergy():
+    store = _fake_store()
+    store.augments["1029"] = {"name": "虚幻武器", "rarity": "gold", "desc": ""}
+    store.augments["1225"] = {"name": "双刀流", "rarity": "prismatic", "desc": ""}
+    store.augments["1058"] = {"name": "秘术冲拳", "rarity": "gold", "desc": ""}
+
+    anti = counter.evaluate_slot_synergy(store, ["1029"], None, "1225")
+    assert anti["synergy"] and "负向陷阱" in anti["synergy"]
+    assert anti["synergy_bonus"] < 0
+
+    pos = counter.evaluate_slot_synergy(store, ["1029"], None, "1058")
+    assert pos["synergy"] and "真Combo" in pos["synergy"]
+    assert pos["synergy_bonus"] > 0
+
+
+def test_fit_meta_and_timing_tags_in_evaluate():
+    store = _fake_store()
+    store.augments["1353"] = {"name": "坦克引擎", "rarity": "gold", "desc": ""}
+    store.augments["1999"] = {"name": "冷门强卡", "rarity": "silver", "desc": ""}
+    store.augments["1998"] = {"name": "热门弱卡", "rarity": "silver", "desc": ""}
+    win_rows = {
+        "1353": {"win": 0.56, "games": 5000},
+        "1999": {"win": 0.56, "games": 5000},
+        "1998": {"win": 0.45, "games": 5000},
+    }
+    store.win_data = lambda hid, allow_network=False: {"sample_win": 0.50, "augments": win_rows, "label": "全体"}
+    store.hero = lambda hid, allow_network=False: {
+        "augments": [
+            {"id": "1353", "tier": "S", "rarity": "gold", "pick": 0.03},
+            {"id": "1999", "tier": "A", "rarity": "silver", "pick": 0.008},
+            {"id": "1998", "tier": "C", "rarity": "silver", "pick": 0.08},
+        ],
+    }
+
+    ev1 = recommend.evaluate(store, "17", ["1353", "1999", "1998"], slot_order=1)
+    assert ev1["slots"][0]["timing_tag"] == "⏰ 前期必拿"
+    assert ev1["slots"][0]["fit_tag"].startswith("强适配")
+    assert ev1["slots"][1]["meta_tag"] == "💎 冷门黑马"
+    assert ev1["slots"][2]["meta_tag"] == "⚠ 热门偏弱"
+    assert ev1["slots"][2]["fit_tag"].startswith("不适配")
+
+    ev3 = recommend.evaluate(store, "17", ["1353", "1999", "1998"], slot_order=3)
+    assert ev3["slots"][0]["timing_tag"] == "⏰ 偏晚慎拿"
+
+
+def test_sync_item_sets_prefers_lcu_champ_select_hero(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARAMHEX_HOME", str(tmp_path))
+    from lolhex.config import Settings
+    from lolhex.engine import Engine
+
+    settings = Settings.load()
+    settings.seen_welcome = True
+    eng = Engine(settings)
+    try:
+        # 模拟选人阶段 OCR 之前误识别/旧缓存为莫甘娜(25)，但 LCU 实际已换成女警(51)
+        eng.state["hero_id"] = "25"
+        synced = {}
+
+        class FakeLCU:
+            auth = object()
+            manual_league_path = ""
+            def discover(self, force=False):
+                return self.auth
+            def get_gameflow_phase(self):
+                return "ChampSelect"
+            def get_current_champion(self):
+                return "51"
+            def sync_item_sets(self, hid, hero_name, blocks):
+                synced["hid"] = hid
+                synced["hero_name"] = hero_name
+                return {"ok": True, "message": f"ok:{hero_name}"}
+
+        eng._lcu_client = FakeLCU()
+        res = eng.sync_item_sets_to_lcu()
+        assert res["ok"] is True
+        assert synced["hid"] == "51"
+        assert eng.state["hero_id"] == "51"
+    finally:
+        eng.stop()
+
+
+def test_poll_lcu_champ_select_auto_updates_managed_item_set(tmp_path, monkeypatch):
+    monkeypatch.setenv("ARAMHEX_HOME", str(tmp_path))
+    from lolhex.config import Settings
+    from lolhex.engine import Engine
+
+    settings = Settings.load()
+    settings.seen_welcome = True
+    eng = Engine(settings)
+    try:
+        synced = []
+
+        class FakeLCU:
+            auth = object()
+            manual_league_path = ""
+            def discover(self, force=False):
+                return self.auth
+            def get_gameflow_phase(self):
+                return "ChampSelect"
+            def get_current_champion(self):
+                return "51"
+            def has_managed_item_set(self):
+                return True
+            def sync_item_sets(self, hid, hero_name, blocks):
+                synced.append((hid, hero_name))
+                return {"ok": True, "message": f"ok:{hero_name}"}
+
+        eng._lcu_client = FakeLCU()
+        eng._last_lcu_cs_poll = 0.0
+        eng._poll_lcu_champ_select()
+        assert eng.state["hero_id"] == "51"
+        assert synced and synced[0][0] == "51"
+    finally:
+        eng.stop()
+
+
+def test_infinite_ult_ashe_archmage_recommends_cdr_items():
+    store = _fake_store()
+    store.augments["2087"] = {"name": "大法师", "rarity": "prismatic", "desc": ""}
+    store.augments["1349"] = {"name": "终极唤醒", "rarity": "gold", "desc": ""}
+    ad_builds = {"core": [{"items": [{"id": "3153"}, {"id": "3091"}, {"id": "3085"}]}]}
+    recs = counter.augment_item_recommendations(store, "22", ["2087"], builds=ad_builds)
+    rec_ids = [x["id"] for x in recs]
+    assert "6696" in rec_ids  # 公理圆弧
+    assert "3161" in rec_ids  # 朔极之矛
+    assert "3118" not in rec_ids  # 纯法强残疫不混入 AD 寒冰推荐
+    assert all(x.get("trigger_badge") == "⏱减CD" for x in recs)
+
+    syn = counter.evaluate_slot_synergy(store, ["2087"], None, "1349")
+    assert syn["synergy"] and "大招多重联动" in syn["synergy"]
+
+
+def test_playstyle_plan_includes_backup_and_avoid_augments():
+    from lolhex.ui import buildview
+
+    store = _fake_store()
+    builds = {"core": [{"items": [{"id": "3153", "name": "破败王者之刃"}], "win": 0.55}]}
+    hero_augs = [
+        {"id": "1225", "name": "双刀流", "delta": 4.2, "sample": "high"},
+        {"id": "1107", "name": "接二连三", "delta": 3.5, "sample": "high"},
+        {"id": "1087", "name": "台风", "delta": 2.8, "sample": "high"},
+        {"id": "1041", "name": "歌利亚巨人", "delta": 2.2, "sample": "high"},
+        {"id": "1007", "name": "大力", "delta": 1.1, "sample": "high"},
+        {"id": "1048", "name": "珠光护手", "delta": -4.5, "sample": "high"},
+        {"id": "1030", "name": "尤里卡", "delta": -3.1, "sample": "high"},
+    ]
+    plans = counter.build_playstyle_plans(store, builds, hero_augs)
+    assert plans
+    p = plans[0]
+    assert p["core_augments"]
+    assert p["backup_augments"]
+    assert [x["id"] for x in p["avoid_augments"]] == ["1048", "1030"]
+
+    lines = buildview.plans_lines({"plans": plans, "active_plan": p}, None)
+    text = "\n".join(lines)
+    assert "思路：" in text
+    assert "完美海克斯：" in text
+    assert "平替海克斯：" in text
+    assert "避坑海克斯：" in text
+    assert "珠光护手(-4.5)" in text
+
+    assert counter.offer_plan_match(p, "1048").startswith("⚠ 避坑")
+
+
+def test_special_plans_json_valid_and_ashe_infinite_ult():
+    import json
+    from pathlib import Path
+
+    static = json.loads(
+        (Path(__file__).resolve().parents[1] / "lolhex" / "data" / "static_bundled.json").read_text(encoding="utf-8")
+    )
+    meta = counter.load_bundled_item_metadata()
+    specs = counter.load_special_plans()
+    assert "22" in specs
+    for hid, plist in specs.items():
+        assert hid in static["heroes"], f"Unknown hero {hid} in special_plans.json"
+        for sp in plist:
+            for iid in sp.get("core_items", []) + sp.get("shoes", []):
+                assert iid in meta, f"Unknown item {iid} in special_plans.json"
+            for aid in sp.get("core_augments", []) + sp.get("backup_augments", []) + sp.get("avoid_augments", []):
+                assert aid in static["augments"], f"Unknown augment {aid} in special_plans.json"
+
+    store = SimpleNamespace(
+        augments=static["augments"],
+        items={},
+    )
+    builds = {"core": [{"items": [{"id": "3153", "name": "破败王者之刃"}], "win": 0.52}]}
+    plans = counter.build_playstyle_plans(store, builds, [], hero_id="22")
+    ult_plan = next((p for p in plans if p["key"] == "ashe_infinite_ult"), None)
+    assert ult_plan is not None
+    assert ult_plan["title"] == "★ 无限大招流"
+    assert [x["id"] for x in ult_plan["core_items"]] == ["6696", "3161", "6694"]
+    assert any(a["id"] == "2087" for a in ult_plan["core_augments"])
+    assert any(a["id"] == "1388" for a in ult_plan["backup_augments"])
+    assert any(a["id"] == "1152" for a in ult_plan["avoid_augments"])
+
+
+def test_trap_items_and_auto_plan_switch_on_selected_augment():
+    from lolhex.config import app_home
+    from lolhex.data.store import DataStore
+    from lolhex.panel import hero_panel
+    from lolhex.ui import buildview
+
+    store = DataStore(app_home() / "data")
+    d = hero_panel(store, "22", selected_augments=["2087"])
+    assert d["active_plan"]["key"] == "ashe_infinite_ult"
+    traps = d.get("trap_items") or []
+    trap_ids = {x["id"] for x in traps}
+    assert "3118" in trap_ids or "4005" in trap_ids
+    extra = buildview.extra_lines(d, None)
+    assert any("陷阱装备" in ln for ln in extra)
+
+
 @pytest.mark.source
 def test_source_mode_hides_unavailable_official_settings(tmp_path, monkeypatch):
     QtWidgets = pytest.importorskip("PySide6.QtWidgets")

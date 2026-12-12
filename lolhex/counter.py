@@ -49,7 +49,133 @@ _AUGMENT_ID_ITEM_RULES: dict[str, dict[str, Any]] = {
         "reason": "易损：装备与持续伤害可暴击",
         "badge": "💥暴击",
     },
+    "1048": {
+        "items": ("3089", "3031", "3036", "4646", "2503", "3003", "4645", "6676"),
+        "reason": "珠光护手：技能可暴击，高法强/暴击装收益质变",
+        "badge": "💥暴击",
+    },
+    "3123": {
+        "items": ("3031", "6676", "3036", "3089", "4645"),
+        "reason": "珠光手镯：暴击率与暴击伤害联动核心装",
+        "badge": "💥暴击",
+    },
+    "3018": {
+        "items": ("3031", "6676", "3036", "3089"),
+        "reason": "大腕：暴击流核心输出装收益放大",
+        "badge": "💥暴击",
+    },
+    "1152": {
+        "items": ("3084", "2502", "3748", "3083", "6665"),
+        "reason": "钢化你心：高生命值与心之钢叠层联动",
+        "badge": "🛡肉装",
+    },
+    "1204": {
+        "items": ("3084", "2502", "3748", "3083", "6665"),
+        "reason": "叠角龙：所有叠层效果翻倍，心之钢/血量装收益暴涨",
+        "badge": "🛡叠层",
+    },
+    "7010": {
+        "items": ("3084", "2502", "3748", "3083", "6665"),
+        "reason": "时光发条：心之钢：加速心之钢叠层收益",
+        "badge": "🛡叠层",
+    },
+    "1041": {
+        "items": ("3084", "2502", "3748", "3083", "6665"),
+        "reason": "歌利亚巨人：百分比生命与体型放大肉装收益",
+        "badge": "🛡肉装",
+    },
+    "1353": {
+        "items": ("3084", "2502", "3748", "3083", "6665"),
+        "reason": "坦克引擎：击杀/助攻叠最大生命值联动肉装",
+        "badge": "🛡叠层",
+    },
+    "1015": {
+        "items": ("3107", "6617", "3083", "3065", "6610"),
+        "reason": "死亡之环：治疗与回血直接转化为魔法伤害",
+        "badge": "💚奶伤",
+    },
+    "1045": {
+        "items": ("6653", "2503", "3116", "4628"),
+        "reason": "炼狱导管：技能灼烧叠加触发面具/火炬/冰杖",
+        "badge": "🔥灼烧",
+    },
+    "1036": {
+        "items": ("6653", "2503", "3116"),
+        "reason": "火上浇油：普攻/技能持续灼烧配合法伤灼烧装",
+        "badge": "🔥灼烧",
+    },
+    "1133": {
+        "items": ("6653", "2503", "3116", "4628"),
+        "reason": "魔法飞弹：超远距离技能命中触发灼烧与减速",
+        "badge": "🔥灼烧",
+    },
+    "1056": {
+        "items": ("3003", "3042", "3121", "6657", "3110"),
+        "reason": "由心及物：最大法力值转生命值，蓝量装双吃收益",
+        "badge": "💧法力",
+    },
+    "1311": {
+        "items": ("3003", "3042", "3121", "6657", "3110"),
+        "reason": "溢流：高耗蓝换高伤害，适配大天使/魔切/末日寒冬",
+        "badge": "💧法力",
+    },
+    "1030": {
+        "items": ("3089", "3003", "4629", "3118"),
+        "reason": "尤里卡：法强转技能急速，高法强装同步提CD",
+        "badge": "⚡极速",
+    },
+    "1095": {
+        "items": ("6617", "3107", "3504", "6616", "3222"),
+        "reason": "风语者的祝福：治疗/护盾附带双抗，软辅装质变",
+        "badge": "🛡盾奶",
+    },
+    "1141": {
+        "items": ("6617", "3107", "3504", "6616", "3222"),
+        "reason": "圣物：高频护盾与治疗联动辅助装",
+        "badge": "🛡盾奶",
+    },
+    "2004": {
+        "items": ("6617", "3107", "3504", "6616", "3222"),
+        "reason": "急救用具：治疗护盾强度放大辅助装收益",
+        "badge": "🛡盾奶",
+    },
+    "1075": {
+        "items": ("3068", "2502", "3084", "3075"),
+        "reason": "慢炖：贴脸范围灼烧配合日炎/心之钢持续烫伤",
+        "badge": "🔥贴脸",
+    },
+    "2102": {
+        "items": ("3068", "2502", "3084", "3075"),
+        "reason": "高压锅：贴脸吸魂灼烧配合前排坦装",
+        "badge": "🔥贴脸",
+    },
+    "1058": {
+        "items": ("3115", "3161", "3078", "3100"),
+        "reason": "秘术冲拳：攻速/攻击特效高频刷新技能冷却",
+        "badge": "⚡刷新",
+    },
 }
+_ULT_CDR_ITEMS = ("6696", "3118", "3161", "6694", "3071", "4629", "3003", "3042", "4628")
+for _aid, _reason in (
+    ("2087", "大法师：高频终极技能，优先叠大招减CD与技能急速装"),
+    ("1088", "终极刷新：大招联动减CD与技能急速装"),
+    ("1349", "终极唤醒：大招施放后刷新，优先大招减CD与急速装"),
+    ("3055", "终极循环往复：极高大招技能急速，搭配减CD装实现无限大招"),
+    ("2118", "大招工具人：大招减CD与功能急速装收益放大"),
+):
+    _AUGMENT_ID_ITEM_RULES[_aid] = {"items": _ULT_CDR_ITEMS, "reason": _reason, "badge": "⏱减CD"}
+
+_HASTE_CDR_ITEMS = ("3161", "3118", "4629", "6696", "6694", "3071", "3003", "3042", "4628")
+for _aid, _reason in (
+    ("1388", "无限循环往复：高技能急速叠加减CD输出装"),
+    ("1068", "循环往复：技能急速流派搭配减CD核心装"),
+    ("1098", "急急小子：技能急速转收益，优先减CD出装"),
+    ("2100", "急速之追求：高技能急速配合减CD装备"),
+    ("1103", "面包和黄油：Q技能高急速，适配减CD持续输出装"),
+    ("1150", "面包和果酱：W技能高急速，适配减CD消耗装"),
+    ("1151", "面包和奶酪：E技能高急速，适配减CD装备"),
+):
+    _AUGMENT_ID_ITEM_RULES[_aid] = {"items": _HASTE_CDR_ITEMS, "reason": _reason, "badge": "⏱减CD"}
 
 # 常见海克斯关键词 → 经典联动装备 ID 列表（仅作无统计数据时的补充参考）
 _AUGMENT_KEYWORD_ITEMS: tuple[tuple[tuple[str, ...], tuple[str, ...], str], ...] = (
@@ -173,12 +299,12 @@ def _infer_hero_profile(
     native_ids: set[str] = set()
     for c in (builds or {}).get("core") or ():
         for it in c.get("items") or ():
-            iid = str(it.get("id") or "")
+            iid = str(it.get("id") if isinstance(it, dict) else it or "")
             if iid:
                 native_ids.add(iid)
     for row in item_stats or ():
-        it = row.get("item") if isinstance(row, dict) else None
-        iid = str((it or {}).get("id") or "")
+        it = row.get("item") if isinstance(row, dict) else row
+        iid = str(it.get("id") if isinstance(it, dict) else it or "")
         if iid:
             native_ids.add(iid)
     for iid in native_ids:
@@ -526,7 +652,7 @@ def load_augment_synergies() -> dict[str, Any]:
     from .config import app_home
 
     base_path = _DATA_DIR / "augment_synergies.json"
-    data: dict[str, Any] = {"combos": [], "archetypes": []}
+    data: dict[str, Any] = {"combos": [], "archetypes": [], "anti_combos": []}
     for candidate in (base_path, app_home() / "data" / "augment_synergies.json"):
         try:
             if not candidate.is_file():
@@ -546,6 +672,17 @@ def load_augment_synergies() -> dict[str, Any]:
                     if isinstance(a, dict) and a.get("name"):
                         by_name[a["name"]] = a
                 data["archetypes"] = list(by_name.values())
+            if isinstance(parsed.get("anti_combos"), list):
+                by_pair = {
+                    (min(str(x.get("a") or ""), str(x.get("b") or "")),
+                     max(str(x.get("a") or ""), str(x.get("b") or ""))): x
+                    for x in data["anti_combos"] if isinstance(x, dict) and x.get("a") and x.get("b")
+                }
+                for x in parsed["anti_combos"]:
+                    if isinstance(x, dict) and x.get("a") and x.get("b"):
+                        key = (min(str(x["a"]), str(x["b"])), max(str(x["a"]), str(x["b"])))
+                        by_pair[key] = x
+                data["anti_combos"] = list(by_pair.values())
         except (OSError, ValueError):
             continue
     return data
@@ -563,6 +700,10 @@ def _resolve_canonical_id(augment_id: str | None, aug_name: str = "") -> str:
         str(x)
         for c in syns.get("combos", [])
         for x in list(c.get("anchors") or ()) + list(c.get("partners") or ())
+    } | {
+        str(x)
+        for ac in syns.get("anti_combos", [])
+        for x in (ac.get("a"), ac.get("b")) if x
     }
     if aid and aid in known_ids:
         return aid
@@ -633,6 +774,41 @@ def _match_true_combo(
     return best_hit
 
 
+def _match_anti_combo(
+    store: Any,
+    selected_augments: list[str],
+    augment_id: str,
+) -> dict[str, Any] | None:
+    """检查候选海克斯是否与已选海克斯构成实测负向联动/陷阱（如 虚幻武器+双刀流）。"""
+    augs_dict = getattr(store, "augments", None) or {}
+    c_meta = augs_dict.get(str(augment_id)) or {}
+    c_cid = _resolve_canonical_id(str(augment_id), c_meta.get("name") or "")
+    if not c_cid:
+        return None
+
+    worst_hit: dict[str, Any] | None = None
+    anti_combos = load_augment_synergies().get("anti_combos", [])
+    for sid in selected_augments:
+        if str(sid) == str(augment_id):
+            continue
+        s_meta = augs_dict.get(str(sid)) or {}
+        s_name = s_meta.get("name") or str(sid)
+        s_cid = _resolve_canonical_id(str(sid), s_name)
+        if not s_cid or s_cid == c_cid:
+            continue
+        for entry in anti_combos:
+            a, b = str(entry.get("a") or ""), str(entry.get("b") or "")
+            if {s_cid, c_cid} == {a, b}:
+                delta = float(entry.get("delta") or -1.5)
+                if worst_hit is None or delta < worst_hit["delta"]:
+                    worst_hit = {
+                        "partner_name": s_name,
+                        "delta": delta,
+                        "reason": str(entry.get("reason") or ""),
+                    }
+    return worst_hit
+
+
 def evaluate_slot_synergy(
     store: Any,
     selected_augments: list[str] | None,
@@ -655,10 +831,15 @@ def evaluate_slot_synergy(
     matched_arch: str | None = None
     bonus = 0.0
 
-    # 1. 最高优先级：命中经过核对的真 Combo（例如 虚幻武器+秘术冲拳、珠光护手+易损、死亡之环+治疗等）
+    # 1. 最高优先级：先排除实测负向陷阱，再匹配经过核对的真 Combo
     if selected_augments:
-        combo = _match_true_combo(store, list(selected_augments), aid)
-        if combo:
+        anti = _match_anti_combo(store, list(selected_augments), aid)
+        combo = None if anti else _match_true_combo(store, list(selected_augments), aid)
+        if anti:
+            synergy_text = f"⚠ 负向陷阱（{anti['delta']:+.1f}%）· 慎搭「{anti['partner_name']}」"
+            synergy_reason = anti["reason"]
+            bonus += anti["delta"]
+        elif combo:
             matched_arch = combo["combo_name"]
             synergy_text = f"真Combo「{combo['combo_name']}」· 搭配「{combo['partner_name']}」"
             synergy_reason = combo["reason"]
@@ -684,7 +865,10 @@ def evaluate_slot_synergy(
     # 3. 与当前选中成套流派方案的契合度
     plan_match = offer_plan_match(active_plan, aid) if active_plan else None
     if plan_match:
-        bonus += 1.0 if plan_match.startswith("方案核心") else 0.4
+        if plan_match.startswith("⚠"):
+            bonus -= 0.8
+        else:
+            bonus += 1.0 if plan_match.startswith("方案核心") else 0.4
 
     return {
         "archetypes": archetypes,
@@ -749,6 +933,8 @@ def recommend_augment_synergies(
         for cand in candidates:
             cid = str(cand["id"])
             if cid in seen_ids or (cand.get("delta") is not None and cand["delta"] < -1.0):
+                continue
+            if _match_anti_combo(store, selected, cid):
                 continue
             c_arches = [a for a, _ in _match_archetypes(cand["name"], "", augment_id=cid) if a in active_arch]
             if not c_arches:
@@ -846,6 +1032,52 @@ def _classify_build_style(item_ids: list[str], item_meta: dict[str, dict[str, An
     return "高胜率常规流", ("无限技能流", "装备特效流"), "基于大数据高胜率核心三件搭配的综合方案"
 
 
+# 同机制海克斯「下位平替」映射：没刷到天胡核心海克斯时的替代选择
+_AUGMENT_SUBSTITUTES: dict[str, tuple[str, ...]] = {
+    "2087": ("3055", "1349", "1388", "1098"),  # 大法师 -> 终极循环往复/终极唤醒/无限循环往复/急急小子
+    "1088": ("1349", "3055", "1011", "2087"),  # 终极刷新 -> 终极唤醒/终极循环往复/你摸不到
+    "1349": ("3055", "1088", "1388", "1098"),  # 终极唤醒
+    "1048": ("3123", "1356", "3018", "1032"),  # 珠光护手 -> 珠光手镯/暴击飞弹/大腕/裁决使
+    "3123": ("1048", "3018", "1356", "1328"),  # 珠光手镯
+    "1225": ("1107", "1087", "1081", "1058"),  # 双刀流 -> 接二连三/台风/踢踏舞/秘术冲拳
+    "1107": ("1225", "1087", "1051", "1022"),  # 接二连三
+    "1029": ("1058", "2016", "1054", "1036"),  # 虚幻武器 -> 秘术冲拳/注魔/物法皆修/火上浇油
+    "1152": ("1204", "1041", "1353", "1002"),  # 钢化你心 -> 叠角龙/歌利亚巨人/坦克引擎/尖端发明家
+    "1041": ("1353", "1152", "1204", "1001"),  # 歌利亚巨人
+    "1015": ("1095", "1141", "2004", "1005"),  # 死亡之环 -> 风语者的祝福/全心为你/信念者的强化/喂呜喂呜
+    "1095": ("1141", "2004", "1015", "1037"),  # 风语者的祝福
+    "1056": ("1311", "1030", "3051", "1388"),  # 由心及物 -> 溢流/尤里卡/蓝色屏障/无限循环往复
+    "1030": ("1388", "1068", "1098", "2100"),  # 尤里卡 -> 无限循环往复/循环往复/急急小子/急速之追求
+    "1045": ("1133", "1036", "1092", "1415"),  # 炼狱导管 -> 魔法飞弹/火上浇油/易损/双生火焰
+    "1071": ("1115", "1170", "1022", "1081"),  # 更万用的瞄准镜 -> 最万用/万用/灵巧/踢踏舞
+    "1019": ("1027", "1063", "1315", "1026"),  # 全凭身法 -> 大地苏醒/狂徒豪气/快中求稳/唯快不破
+    "1002": ("1152", "1092", "1996", "3150"),  # 尖端发明家
+}
+
+# 自动发现副流派时的默认核心装模板（按流派名）
+_ARCHETYPE_DEFAULT_ITEMS: dict[str, tuple[str, str, str, str]] = {
+    "无限技能流": ("3118", "4629", "3089", "3158"),
+    "技能暴击爆发流": ("4646", "4645", "3089", "3020"),
+    "灼烧持续伤害流": ("6653", "2503", "3116", "3020"),
+    "普攻特效走A流": ("3153", "3124", "3302", "3006"),
+    "肉坦巨兽流": ("3084", "2502", "3083", "3047"),
+    "盾奶永动流": ("6617", "3107", "6616", "3158"),
+    "机动突进流": ("6692", "6610", "3071", "3111"),
+}
+
+
+@lru_cache(maxsize=1)
+def load_special_plans() -> dict[str, list[dict[str, Any]]]:
+    """加载英雄特色玩法预设（special_plans.json）。"""
+    path = _DATA_DIR / "special_plans.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        heroes = data.get("heroes") if isinstance(data, dict) else None
+        return heroes if isinstance(heroes, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
 def build_playstyle_plans(
     store: Any,
     builds: dict[str, Any] | None,
@@ -853,6 +1085,7 @@ def build_playstyle_plans(
     item_stats: list[dict[str, Any]] | None = None,
     *,
     limit: int = 3,
+    hero_id: str | None = None,
 ) -> list[dict[str, Any]]:
     """为当前英雄生成 1~3 套「成套流派方案」（方案名 + 核心三件 + 鞋子 + 配套海克斯 + 胜率）。"""
     item_meta = load_bundled_item_metadata()
@@ -869,47 +1102,91 @@ def build_playstyle_plans(
     augs = [a for a in (hero_augments or []) if a.get("id") and a.get("name")]
     augs.sort(key=lambda a: (a.get("delta") is None, -(a.get("delta") if a.get("delta") is not None else -999.0)))
     reliable_augs = [a for a in augs if a.get("sample") != "low"] or augs
+    neg_augs = sorted(
+        [a for a in reliable_augs if a.get("delta") is not None and float(a["delta"]) <= -2.0],
+        key=lambda a: float(a["delta"]),
+    )
+    avoid_augs = [
+        {"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")}
+        for a in neg_augs[:4]
+    ]
 
     plans: list[dict[str, Any]] = []
-    used_titles: dict[str, int] = {}
+    seen_styles: set[str] = set()
+    seen_item_sets: list[set[str]] = []
+    positive_augs = [a for a in reliable_augs if a.get("delta") is None or a["delta"] >= 0.0]
+    aug_by_id = {str(a["id"]): a for a in augs if a.get("id")}
+    store_augs = getattr(store, "augments", None) or {}
+    store_items = getattr(store, "items", None) or {}
+
+    def _pick_augs_and_subs(arch_names: tuple[str, ...]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        matched: list[dict[str, Any]] = []
+        matched_ids: set[str] = set()
+        for a in positive_augs:
+            arches = {name for name, _ in _match_archetypes(a["name"], "", augment_id=str(a["id"]))}
+            if arches & set(arch_names):
+                matched.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
+                matched_ids.add(str(a["id"]))
+            if len(matched) >= 4:
+                break
+        if len(matched) < 3:
+            for a in positive_augs:
+                sid = str(a["id"])
+                if sid in matched_ids:
+                    continue
+                matched.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
+                matched_ids.add(sid)
+                if len(matched) >= 3:
+                    break
+        subs: list[dict[str, Any]] = []
+        sub_ids: set[str] = set()
+        # 优先从「下位平替表」找同机制替代海克斯
+        for core_a in matched:
+            for sub_id in _AUGMENT_SUBSTITUTES.get(str(core_a["id"]), ()):
+                if sub_id in matched_ids or sub_id in sub_ids:
+                    continue
+                ha = aug_by_id.get(sub_id) or {}
+                sa = store_augs.get(sub_id) or {}
+                if ha.get("delta") is not None and float(ha["delta"]) < -1.5:
+                    continue
+                name = ha.get("name") or sa.get("name")
+                if not name:
+                    continue
+                subs.append({"id": sub_id, "name": name, "delta": ha.get("delta"), "rarity": ha.get("rarity") or sa.get("rarity")})
+                sub_ids.add(sub_id)
+                if len(subs) >= 4:
+                    break
+            if len(subs) >= 4:
+                break
+        if len(subs) < 3:
+            for a in positive_augs:
+                sid = str(a["id"])
+                if sid in matched_ids or sid in sub_ids:
+                    continue
+                subs.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
+                sub_ids.add(sid)
+                if len(subs) >= 3:
+                    break
+        return matched[:4], subs[:4]
+
     for idx, core in enumerate(cores):
         core_items = [x for x in (core.get("items") or []) if x.get("id")]
         if not core_items:
             continue
         item_ids = [str(x["id"]) for x in core_items]
+        id_set = set(item_ids)
         style_name, arch_names, summary = _classify_build_style(item_ids, item_meta)
-        count = used_titles.get(style_name, 0) + 1
-        used_titles[style_name] = count
-        if count > 1 and core_items[0].get("name"):
-            short_first = str(core_items[0]["name"])[:4]
-            title = f"{short_first}{style_name}"
-        else:
-            title = style_name
-
-        # 按流派匹配本英雄正向胜率海克斯（宁缺毋滥，不塞入负胜率海克斯）
-        matched_augs: list[dict[str, Any]] = []
-        backup_augs: list[dict[str, Any]] = []
-        matched_ids: set[str] = set()
-        positive_augs = [a for a in reliable_augs if a.get("delta") is None or a["delta"] >= 0.0]
-        for a in positive_augs:
-            arches = {name for name, _ in _match_archetypes(a["name"], "", augment_id=str(a["id"]))}
-            if arches & set(arch_names):
-                matched_augs.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
-                matched_ids.add(a["id"])
-            if len(matched_augs) >= 4:
-                break
-        for a in positive_augs:
-            if a["id"] in matched_ids:
-                continue
-            target = matched_augs if len(matched_augs) < 3 else backup_augs
-            target.append({"id": a["id"], "name": a["name"], "delta": a.get("delta"), "rarity": a.get("rarity")})
-            matched_ids.add(a["id"])
-            if len(matched_augs) >= 3 and len(backup_augs) >= 3:
-                break
+        # 去重：同流派且核心装备重叠 >= 2 件的不再重复生成同质方案
+        if style_name in seen_styles and any(len(id_set & prev) >= 2 for prev in seen_item_sets):
+            continue
+        title = style_name if style_name not in seen_styles else f"{str(core_items[0].get('name') or '')[:4]}{style_name}"
+        seen_styles.add(style_name)
+        seen_item_sets.append(id_set)
+        matched_augs, backup_augs = _pick_augs_and_subs(arch_names)
 
         plans.append({
             "key": f"plan-{idx}",
-            "index": idx,
+            "index": len(plans),
             "title": title,
             "style": style_name,
             "archetypes": list(arch_names),
@@ -918,10 +1195,183 @@ def build_playstyle_plans(
             "games": core.get("games"),
             "core_items": core_items,
             "shoes": shoes_list[:1],
-            "core_augments": matched_augs[:4],
-            "backup_augments": backup_augs[:3],
+            "core_augments": matched_augs,
+            "backup_augments": backup_augs,
+            "avoid_augments": avoid_augs,
         })
+
+    # 追加该英雄的社区特色玩法预设（如寒冰无限大招流、盖伦旋转暴击流等）
+    spec_styles: set[str] = set()
+    if hero_id:
+        specs = load_special_plans().get(str(hero_id)) or []
+        def _hydrate_aug_list(ids: list[str]) -> list[dict[str, Any]]:
+            res = []
+            for aid in ids:
+                sid = str(aid)
+                ha = aug_by_id.get(sid) or {}
+                sa = store_augs.get(sid) or {}
+                name = ha.get("name") or sa.get("name")
+                if not name:
+                    continue
+                res.append({"id": sid, "name": name, "delta": ha.get("delta"), "rarity": ha.get("rarity") or sa.get("rarity")})
+            return res
+        for sidx, spec in enumerate(specs):
+            spec_styles.add(str(spec.get("style") or ""))
+            c_items = [_item_info(iid, store_items, item_meta) for iid in (spec.get("core_items") or ())]
+            s_items = [_item_info(iid, store_items, item_meta) for iid in (spec.get("shoes") or ())]
+            spec_avoid = _hydrate_aug_list(list(spec.get("avoid_augments") or ()))
+            seen_av = {a["id"] for a in spec_avoid}
+            merged_avoid = spec_avoid + [a for a in avoid_augs if a["id"] not in seen_av]
+            plans.append({
+                "key": str(spec.get("id") or f"special-{sidx}"),
+                "index": len(plans),
+                "title": str(spec.get("title") or "★ 特色玩法"),
+                "style": str(spec.get("style") or "特色玩法"),
+                "archetypes": list(spec.get("archetypes") or ()),
+                "summary": str(spec.get("summary") or ""),
+                "win": None,
+                "games": None,
+                "core_items": c_items,
+                "shoes": s_items[:1],
+                "core_augments": _hydrate_aug_list(list(spec.get("core_augments") or ()))[:4],
+                "backup_augments": _hydrate_aug_list(list(spec.get("backup_augments") or ()))[:4],
+                "avoid_augments": merged_avoid[:4],
+            })
+
+    # 对所有 173 个英雄：若去重后只有 1 套流派且无特色预设，从该英雄高胜率海克斯自动归纳第 2 套可选玩法
+    if len(plans) < 2 and reliable_augs:
+        used_arches = {a for p in plans for a in (p.get("archetypes") or ())} | spec_styles
+        arch_hits: dict[str, list[dict[str, Any]]] = {}
+        for a in reliable_augs:
+            if a.get("delta") is not None and float(a["delta"]) < 1.0:
+                continue
+            for arch_name, _ in _match_archetypes(a["name"], "", augment_id=str(a["id"])):
+                if arch_name in _ARCHETYPE_DEFAULT_ITEMS and arch_name not in used_arches:
+                    arch_hits.setdefault(arch_name, []).append(a)
+        best_alt = max(arch_hits.items(), key=lambda kv: (len(kv[1]), sum(float(x.get("delta") or 0) for x in kv[1][:3])), default=None)
+        if best_alt and len(best_alt[1]) >= 2:
+            alt_arch, _ = best_alt
+            i1, i2, i3, shoe_id = _ARCHETYPE_DEFAULT_ITEMS[alt_arch]
+            c_items = [_item_info(iid, store_items, item_meta) for iid in (i1, i2, i3)]
+            s_items = [_item_info(shoe_id, store_items, item_meta)]
+            matched_augs, backup_augs = _pick_augs_and_subs((alt_arch,))
+            plans.append({
+                "key": "plan-alt",
+                "index": len(plans),
+                "title": f"备选·{alt_arch}",
+                "style": alt_arch,
+                "archetypes": [alt_arch],
+                "summary": f"刷到「{matched_augs[0]['name']}」等高胜率{alt_arch}海克斯时可转此套路",
+                "win": None,
+                "games": None,
+                "core_items": c_items,
+                "shoes": s_items,
+                "core_augments": matched_augs,
+                "backup_augments": backup_augs,
+                "avoid_augments": avoid_augs,
+            })
     return plans
+
+
+@lru_cache(maxsize=1)
+def _load_bundled_heroes() -> dict[str, Any]:
+    try:
+        raw = json.loads((_BUNDLED_DIR / "heroes.json").read_text(encoding="utf-8"))
+        d = (raw.get("heroes") or raw) if isinstance(raw, dict) else {}
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+@lru_cache(maxsize=1)
+def _load_bundled_hero_items() -> dict[str, Any]:
+    try:
+        raw = json.loads((_BUNDLED_DIR / "hero_items.json").read_text(encoding="utf-8"))
+        d = (raw.get("heroes") or raw) if isinstance(raw, dict) else {}
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def evaluate_trap_items(
+    store: Any,
+    hero_id: str | None,
+    *,
+    limit: int = 3,
+) -> list[dict[str, Any]]:
+    """借鉴乱斗网「陷阱出装」：找出该英雄很多人出、但胜率显著低于英雄基准的坑装。"""
+    if not hero_id:
+        return []
+    hid = str(hero_id)
+    item_meta = load_bundled_item_metadata()
+    store_items = getattr(store, "items", None) or {}
+    wd = store.win_data(hid, allow_network=False) if hasattr(store, "win_data") else None
+    base = (wd or {}).get("sample_win")
+    if base is None:
+        base = ((getattr(store, "ranks", None) or {}).get("heroes") or {}).get(hid, {}).get("win")
+    if base is None:
+        base = (_load_bundled_heroes().get(hid) or {}).get("win_rate")
+    if base is None:
+        return []
+
+    rows: list[dict[str, Any]] = []
+    if hasattr(store, "hero_items"):
+        try:
+            rows = (store.hero_items(hid) or ([], ""))[0] or []
+        except Exception:
+            rows = []
+    if not rows:
+        hdata = _load_bundled_hero_items().get(hid)
+        if isinstance(hdata, dict):
+            rows = [
+                {
+                    "item": iid,
+                    "games": int(v.get("games") or 0),
+                    "win": v.get("win_rate"),
+                    "low_sample": bool(v.get("low_sample")),
+                }
+                for iid, v in hdata.items() if isinstance(v, dict)
+            ]
+    if not rows:
+        return []
+
+    max_games = max((int(r.get("games") or 0) for r in rows), default=0)
+    top_min_games = max(3000, int(max_games * 0.05))
+    trap_min_games = max(5000, int(max_games * 0.2))
+    popular_wins = sorted(
+        [
+            float(r["win"]) for r in rows
+            if r.get("win") is not None and not r.get("low_sample")
+            and int(r.get("games") or 0) >= top_min_games
+            and int((item_meta.get(str(r.get("item") or "")) or {}).get("total") or 0) >= 2000
+        ],
+        reverse=True,
+    )
+    top_ref = sum(popular_wins[:3]) / len(popular_wins[:3]) if popular_wins[:3] else float(base)
+    traps: list[dict[str, Any]] = []
+    for r in rows:
+        iid = str(r.get("item") or "")
+        games = int(r.get("games") or 0)
+        win = r.get("win")
+        if not iid or r.get("low_sample") or games < trap_min_games or win is None:
+            continue
+        meta = item_meta.get(iid) or {}
+        if int(meta.get("total") or 0) < 2000:
+            continue
+        delta_base = (float(win) - float(base)) * 100
+        delta_top = (float(win) - top_ref) * 100
+        if delta_base <= -2.0 or delta_top <= -3.0:
+            delta_pp = round(min(delta_base, delta_top), 1)
+            info = _item_info(iid, store_items, item_meta)
+            traps.append({
+                **info,
+                "win": float(win),
+                "games": games,
+                "delta": delta_pp,
+                "reason": f"陷阱 {delta_pp:+.1f}%",
+            })
+    traps.sort(key=lambda x: (x["delta"], -x["games"]))
+    return traps[:limit]
 
 
 def offer_plan_match(active_plan: dict[str, Any] | None, augment_id: str | None) -> str | None:
@@ -934,4 +1384,6 @@ def offer_plan_match(active_plan: dict[str, Any] | None, augment_id: str | None)
         return f"方案核心（{title}）"
     if any(str(a.get("id")) == aid for a in (active_plan.get("backup_augments") or [])):
         return f"方案备选（{title}）"
+    if any(str(a.get("id")) == aid for a in (active_plan.get("avoid_augments") or [])):
+        return f"⚠ 避坑（{title}）"
     return None

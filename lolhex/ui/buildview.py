@@ -112,6 +112,8 @@ def plans_lines(d: dict, icons, show_win: bool = True, size: int = 22, *, intera
     else:
         wr = f" <span style='color:{GRAY}'>{_pct(active.get('win'))}</span>" if show_win and active.get("win") is not None else ""
         out.append(f"<b>成套方案</b>　<b style='color:#e7c35a'>{escape(active['title'])}</b>{wr}")
+    if active.get("summary"):
+        out.append(f"　<span style='color:{GRAY}'>思路：</span>{escape(str(active['summary']))}")
     trigger_tags = (d or {}).get("item_trigger_tags") or None
     core_html = " → ".join(item(icons, x, size, trigger_tags) for x in (active.get("core_items") or []))
     shoe_html = "　" + item(icons, active["shoes"][0], size) if active.get("shoes") else ""
@@ -122,7 +124,21 @@ def plans_lines(d: dict, icons, show_win: bool = True, size: int = 22, *, intera
             escape(a["name"]) + (f"({a['delta']:+.1f})" if a.get("delta") is not None else "")
             for a in core_augs[:4]
         )
-        out.append(f"　<span style='color:{GRAY}'>配套海克斯：</span>{aug_text}")
+        out.append(f"　<span style='color:#e7c35a'>完美海克斯：</span>{aug_text}")
+    backup_augs = active.get("backup_augments") or []
+    if backup_augs:
+        bak_text = "、".join(
+            escape(a["name"]) + (f"({a['delta']:+.1f})" if a.get("delta") is not None else "")
+            for a in backup_augs[:4]
+        )
+        out.append(f"　<span style='color:#62a8ff'>平替海克斯：</span>{bak_text}")
+    avoid_augs = active.get("avoid_augments") or []
+    if avoid_augs:
+        avoid_text = "、".join(
+            escape(a["name"]) + (f"({a['delta']:+.1f})" if a.get("delta") is not None else "")
+            for a in avoid_augs[:4]
+        )
+        out.append(f"　<span style='color:#ff7a6b'>避坑海克斯：</span><span style='color:#ff7a6b'>{avoid_text}</span>")
     return out
 
 
@@ -166,6 +182,15 @@ def extra_lines(d: dict, icons, tips: list[dict] | None = None, size: int = 22) 
         parts = [f"{item(icons, x, size)} <span style='color:{GRAY}'>{escape(x.get('reason') or '')}</span>"
                  for x in counters[:2]]
         out.append("<b>对策装</b>　" + "　".join(parts))
+    traps = (d or {}).get("trap_items") or []
+    if traps:
+        tparts = []
+        for x in traps[:3]:
+            icon_html = item(icons, x, size)
+            name = escape(str(x.get("name") or ""))
+            label = f"{icon_html} {name}" if ("<img " in icon_html and name) else icon_html
+            tparts.append(f"{label}<span style='color:#ff7a6b'>({x['delta']:+.1f}%)</span>")
+        out.append("<b style='color:#ff7a6b'>⚠ 陷阱装备</b>　" + "　".join(tparts))
     prog = (d or {}).get("purchase_progress")
     if prog and prog.get("target"):
         tgt = prog["target"]

@@ -1,0 +1,296 @@
+{
+  "schema_version": 1,
+  "note": "社区经典特色玩法预设（参考金铲铲之战阵容攻略形式：多流派方案 + 核心出装 + 完美海克斯 + 平替海克斯 + 避坑海克斯）。",
+  "heroes": {
+    "22": [
+      {
+        "id": "ashe_infinite_ult",
+        "title": "★ 无限大招流",
+        "style": "无限大招流",
+        "archetypes": ["无限技能流", "装备特效流"],
+        "summary": "大法师/终极唤醒配合全减CD出装，极短冷却高频R开团消耗",
+        "core_items": ["6696", "3161", "6694"],
+        "shoes": ["3158"],
+        "core_augments": ["2087", "1349", "3055", "1088"],
+        "backup_augments": ["1388", "1068", "1098", "2100"],
+        "avoid_augments": ["1152", "1041"]
+      }
+    ],
+    "86": [
+      {
+        "id": "garen_spin_crit",
+        "title": "★ 旋转暴击流",
+        "style": "旋转暴击流",
+        "archetypes": ["技能暴击爆发流", "机动突进流"],
+        "summary": "旋转至胜/一板一眼搭配暴击装，雪球进场E瞬间融化脆皮（切忌出心之钢）",
+        "core_items": ["6631", "3046", "3031"],
+        "shoes": ["3006"],
+        "core_augments": ["1214", "1250", "1048", "3018"],
+        "backup_augments": ["3123", "1025", "1027", "1328"],
+        "avoid_augments": ["1152", "7010"]
+      }
+    ],
+    "13": [
+      {
+        "id": "ryze_mana_tank",
+        "title": "★ 法坦永动流",
+        "style": "法坦永动流",
+        "archetypes": ["无限技能流", "肉坦巨兽流"],
+        "summary": "由心及物+高蓝量双吃血量、护盾与法强，成型后上万血量无限甩技能",
+        "core_items": ["6657", "3003", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["1056", "1030", "1032", "1311"],
+        "backup_augments": ["1388", "1068", "1133", "3051"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "10": [
+      {
+        "id": "kayle_range_onhit",
+        "title": "★ 机制特效流",
+        "style": "机制特效流",
+        "archetypes": ["普攻特效走A流", "装备特效流"],
+        "summary": "瞄准镜/亮出你的剑/虚幻武器突破射程与特效上限，拉满攻速特效",
+        "core_items": ["3115", "3124", "3153"],
+        "shoes": ["3006"],
+        "core_augments": ["1071", "1134", "1029", "1225"],
+        "backup_augments": ["1107", "1087", "1081", "1022"],
+        "avoid_augments": ["1152"]
+      }
+    ],
+    "6": [
+      {
+        "id": "urgot_onhit_gatling",
+        "title": "★ 特效机关枪",
+        "style": "特效机关枪",
+        "archetypes": ["普攻特效走A流", "肉坦巨兽流"],
+        "summary": "一板一眼+台风/双刀流配合飓风与破败，W高频倾泻攻击特效",
+        "core_items": ["3085", "3153", "3071"],
+        "shoes": ["3111"],
+        "core_augments": ["1250", "1087", "1225", "1107"],
+        "backup_augments": ["1041", "1353", "1051", "1022"],
+        "avoid_augments": ["1030"]
+      }
+    ],
+    "81": [
+      {
+        "id": "ezreal_ap_burst",
+        "title": "★ AP核爆流",
+        "style": "法强爆发流",
+        "archetypes": ["技能暴击爆发流", "无限技能流"],
+        "summary": "拿到珠光护手/大腕时转纯AP爆发，WEQR一套直接秒杀后排",
+        "core_items": ["3100", "4645", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["1048", "3123", "1030", "1029"],
+        "backup_augments": ["1058", "1388", "1068", "3150"],
+        "avoid_augments": ["1152"]
+      }
+    ],
+    "145": [
+      {
+        "id": "kaisa_ap_poke",
+        "title": "★ AP远程消耗流",
+        "style": "灼烧持续法伤流",
+        "archetypes": ["无限技能流", "技能暴击爆发流"],
+        "summary": "魔切进化Q+纯AP法强进化W，超远距离双W无限消耗",
+        "core_items": ["3042", "6655", "4645"],
+        "shoes": ["3020"],
+        "core_augments": ["1030", "1048", "1388", "1133"],
+        "backup_augments": ["1068", "1098", "2100"],
+        "avoid_augments": ["1152"]
+      }
+    ],
+    "54": [
+      {
+        "id": "malphite_ap_nuke",
+        "title": "★ 核弹AP秒杀流",
+        "style": "法强爆发流",
+        "archetypes": ["技能暴击爆发流", "大招多重联动"],
+        "summary": "己方不缺前排或拿到珠光/大招无敌时出纯AP，R进场直接秒杀脆皮",
+        "core_items": ["3118", "4646", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["1048", "1011", "1088", "1349"],
+        "backup_augments": ["2087", "3055", "3123", "1030"],
+        "avoid_augments": ["1225"]
+      },
+      {
+        "id": "malphite_tank_burn",
+        "title": "★ 献祭纯肉流",
+        "style": "肉坦前排流",
+        "archetypes": ["肉坦巨兽流", "灼烧持续伤害流"],
+        "summary": "团队缺前排时稳健走纯肉护甲+心之钢，配合慢炖/钢化你心抗伤拉满",
+        "core_items": ["3084", "3068", "3075"],
+        "shoes": ["3047"],
+        "core_augments": ["1152", "1041", "1353", "1075"],
+        "backup_augments": ["2102", "1204", "1002", "1018"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "25": [
+      {
+        "id": "morgana_burn_control",
+        "title": "★ 灼烧折磨流",
+        "style": "灼烧持续法伤流",
+        "archetypes": ["灼烧持续伤害流", "无限技能流"],
+        "summary": "W高频触发面具/黑火炬/炼狱导管，拿到易损后持续灼烧全部可暴击",
+        "core_items": ["6653", "2503", "3116"],
+        "shoes": ["3020"],
+        "core_augments": ["1045", "1092", "1133", "1030"],
+        "backup_augments": ["1388", "1068", "1415", "1011"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "236": [
+      {
+        "id": "lucian_ap_burst",
+        "title": "★ AP双枪消耗流",
+        "style": "法强爆发流",
+        "archetypes": ["技能暴击爆发流", "无限技能流"],
+        "summary": "拿到珠光护手/尤里卡时转AP，W超远消耗+R高额魔法爆发",
+        "core_items": ["6655", "4645", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["1048", "1030", "1388", "3123"],
+        "backup_augments": ["1068", "2087", "1098"],
+        "avoid_augments": ["1152"]
+      }
+    ],
+    "99": [
+      {
+        "id": "lux_infinite_ult",
+        "title": "★ 无限激光流",
+        "style": "无限技能流",
+        "archetypes": ["无限技能流", "技能暴击爆发流"],
+        "summary": "残疫+大招减CD海克斯，十秒一发大招超远清线秒人",
+        "core_items": ["3118", "4628", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["2087", "1030", "3055", "1048"],
+        "backup_augments": ["1349", "1388", "1068", "1098"],
+        "avoid_augments": ["1152", "1225"]
+      }
+    ],
+    "101": [
+      {
+        "id": "xerath_burn_artillery",
+        "title": "★ 灼烧炮台流",
+        "style": "灼烧持续法伤流",
+        "archetypes": ["灼烧持续伤害流", "无限技能流"],
+        "summary": "魔法飞弹+炼狱导管超远距离持续挂灼烧，压低对面全队血线",
+        "core_items": ["2503", "6653", "4628"],
+        "shoes": ["3020"],
+        "core_augments": ["1133", "1045", "1030", "1092"],
+        "backup_augments": ["1388", "1068", "1415"],
+        "avoid_augments": ["1152", "1225"]
+      }
+    ],
+    "38": [
+      {
+        "id": "kassadin_infinite_rift",
+        "title": "★ 无限踩脸流",
+        "style": "法强爆发流",
+        "archetypes": ["无限技能流", "机动突进流"],
+        "summary": "高蓝量+极速配合你摸不到/全凭身法，R零CD无限进场收割",
+        "core_items": ["6657", "3003", "3118"],
+        "shoes": ["3020"],
+        "core_augments": ["1056", "1011", "1030", "1019"],
+        "backup_augments": ["1311", "1388", "1048", "1027"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "64": [
+      {
+        "id": "leesin_shield_bruiser",
+        "title": "★ 盾奶穿甲战士",
+        "style": "战士半肉流",
+        "archetypes": ["盾奶永动流", "机动突进流"],
+        "summary": "全凭身法+盾奶/尖端发明家，配合星蚀焚天进场无限拉扯续航",
+        "core_items": ["6692", "6610", "3071"],
+        "shoes": ["3111"],
+        "core_augments": ["1019", "1002", "1095", "1141"],
+        "backup_augments": ["1027", "1063", "1315"],
+        "avoid_augments": ["1030"]
+      }
+    ],
+    "36": [
+      {
+        "id": "mundo_heartsteel_giant",
+        "title": "★ 心之钢巨兽流",
+        "style": "肉坦前排流",
+        "archetypes": ["肉坦巨兽流", "装备特效流"],
+        "summary": "尖端发明家+钢化你心+歌利亚巨人，血量破万一刀半管血",
+        "core_items": ["3084", "3083", "2502"],
+        "shoes": ["3047"],
+        "core_augments": ["1002", "1152", "1041", "1204"],
+        "backup_augments": ["1353", "1075", "2102"],
+        "avoid_augments": ["1030", "1048"]
+      }
+    ],
+    "223": [
+      {
+        "id": "tahm_heartsteel_giant",
+        "title": "★ 巨兽吞噬流",
+        "style": "肉坦前排流",
+        "archetypes": ["肉坦巨兽流", "装备特效流"],
+        "summary": "心之钢+狂徒+无终恨意，体型变大后Q超远舔人开团",
+        "core_items": ["3084", "2502", "3065"],
+        "shoes": ["3111"],
+        "core_augments": ["1002", "1152", "1041", "1353"],
+        "backup_augments": ["1204", "1075", "1018"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "147": [
+      {
+        "id": "seraphine_enchanter",
+        "title": "★ 盾奶永动流",
+        "style": "盾奶软辅流",
+        "archetypes": ["盾奶永动流", "无限技能流"],
+        "summary": "月石+救赎配合W群体盾奶，拿到风语者/死亡之环后奶量与伤害双爆表",
+        "core_items": ["6617", "3107", "6616"],
+        "shoes": ["3158"],
+        "core_augments": ["1095", "1141", "1015", "2004"],
+        "backup_augments": ["1030", "1388", "1068"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "16": [
+      {
+        "id": "soraka_circle_of_death",
+        "title": "★ 死亡之环奶伤流",
+        "style": "盾奶软辅流",
+        "archetypes": ["盾奶永动流", "无限技能流"],
+        "summary": "核心抓死亡之环，狂徒永动奶队友的同时把所有治疗转化为高额魔法伤害",
+        "core_items": ["6617", "3083", "3107"],
+        "shoes": ["3158"],
+        "core_augments": ["1015", "1095", "1141", "2004"],
+        "backup_augments": ["1030", "1388", "1068"],
+        "avoid_augments": ["1225"]
+      }
+    ],
+    "110": [
+      {
+        "id": "varus_ap_oneshot",
+        "title": "★ AP三层秒杀流",
+        "style": "法强爆发流",
+        "archetypes": ["技能暴击爆发流", "无限技能流"],
+        "summary": "纳什+帽子+影焰，叠满三层枯萎后一发WQ直接融化满血坦克",
+        "core_items": ["3115", "4645", "3089"],
+        "shoes": ["3020"],
+        "core_augments": ["1048", "1029", "1030", "3123"],
+        "backup_augments": ["1388", "1068", "1058"],
+        "avoid_augments": ["1152"]
+      },
+      {
+        "id": "varus_lethality_poke",
+        "title": "★ 穿甲Q消耗流",
+        "style": "物理穿甲爆发流",
+        "archetypes": ["无限技能流", "机动突进流"],
+        "summary": "魔切+幽梦+赛瑞尔达，超远距离一箭半血",
+        "core_items": ["3042", "3142", "6694"],
+        "shoes": ["3158"],
+        "core_augments": ["1388", "1068", "1133", "1098"],
+        "backup_augments": ["1103", "2100", "1048"],
+        "avoid_augments": ["1152"]
+      }
+    ]
+  }
+}

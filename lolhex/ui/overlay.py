@@ -341,6 +341,9 @@ class BadgeLayer(_Layer):
                 meta.append(r["archetypes"][0])
             if meta:
                 lines.append(" · ".join(meta))
+            tags = [x for x in (r.get("fit_tag"), r.get("meta_tag"), r.get("timing_tag")) if x]
+            if tags:
+                lines.append(" · ".join(tags))
             if r.get("synergy_best"):
                 why = r.get("synergy") or r.get("plan_match") or r.get("matched_archetype") or ""
                 lines.append(f"★ 流派推荐 · {why}" if why else "★ 流派推荐")
@@ -348,6 +351,12 @@ class BadgeLayer(_Layer):
                 lines.append(f"⚡ {r['synergy']}")
             elif r.get("plan_match"):
                 lines.append(f"🎯 {r['plan_match']}")
+            linked = r.get("linked_items") or []
+            if linked and not r.get("item_hint"):
+                badge_prefix = linked[0].get("trigger_badge") or "🔗联动"
+                names = "、".join(x["name"] for x in linked[:3] if x.get("name"))
+                if names:
+                    lines.append(f"{badge_prefix}：{names}")
             # 标题框只是标题文字那么宽（还没校准时）：字长的（尊我为王那句）按字撑开，不让底框比字窄
             w = max(170.0, x1 - x0, fm_big.horizontalAdvance(label) + 20,
                     max((fm_small.horizontalAdvance(ln) for ln in lines), default=0) + 16)
@@ -397,8 +406,16 @@ class BadgeLayer(_Layer):
             p.drawText(QRect(rect.x(), rect.y() + 4, rect.width(), 24), Qt.AlignHCenter, label)
             p.setFont(f_small)
             for k, ln in enumerate(lines):
-                if ln.startswith(("★ 流派推荐", "⚡ ", "🎯 ")):
+                if ln.startswith("🎯 ⚠"):
+                    p.setPen(QColor(255, 122, 107))
+                elif ln.startswith(("★ 流派推荐", "⚡ ", "🎯 ")):
                     p.setPen(QColor(214, 174, 255))
+                elif ln.startswith(("⚡", "⏱", "💥", "🔗", "🛡", "💚", "🔥", "💧")):
+                    p.setPen(QColor(245, 197, 66))
+                elif ln.startswith(("强适配", "💎 冷门黑马", "⏰ 前期必拿")):
+                    p.setPen(QColor(95, 211, 141))
+                elif ln.startswith(("不适配", "⚠ 热门偏弱", "⏰ 偏晚慎拿")):
+                    p.setPen(QColor(255, 122, 107))
                 else:
                     p.setPen(QColor(225, 228, 235))
                 p.drawText(QRect(rect.x() + 4, rect.y() + 28 + 18 * k, rect.width() - 8, 18), Qt.AlignHCenter, ln)
@@ -1248,10 +1265,20 @@ class ControlPanel(QWidget):
             sk = buildview.skills_line(d, show_win)
             if sk:
                 parts.append(sk)
+            sel_ids = {str(a.get("id")) for a in sel_augs if a.get("id")}
             top = [a for a in d.get("augments", []) if a.get("delta") is not None and a.get("sample") != "low"]
             top.sort(key=lambda a: -a["delta"])
             if top:
-                parts.append("推荐海克斯：" + "、".join(f"{a['name']}({a['delta']:+.1f})" for a in top[:5]))
+                aug_parts = []
+                for a in top[:5]:
+                    aid = str(a.get("id") or "")
+                    txt = f"{escape(str(a['name']))}({a['delta']:+.1f})"
+                    if aid and aid not in sel_ids:
+                        txt += f"<a href='pick_aug:{escape(aid)}' style='color:#62a8ff'>+</a>"
+                    elif aid in sel_ids:
+                        txt = f"<span style='color:#e7c35a'>{txt}✓</span>"
+                    aug_parts.append(txt)
+                parts.append("推荐海克斯：" + "、".join(aug_parts))
         if getattr(self, "_sync_msg", ""):
             parts.append(f"<span style='color:#5fd38d'>{escape(self._sync_msg)}</span>")
         if snap.get("vision", {}).get("blank"):
