@@ -256,6 +256,7 @@ def test_sync_item_sets_prefers_lcu_champ_select_hero(tmp_path, monkeypatch):
             def sync_item_sets(self, hid, hero_name, blocks):
                 synced["hid"] = hid
                 synced["hero_name"] = hero_name
+                synced["blocks"] = blocks
                 return {"ok": True, "message": f"ok:{hero_name}"}
 
         eng._lcu_client = FakeLCU()
@@ -263,6 +264,8 @@ def test_sync_item_sets_prefers_lcu_champ_select_hero(tmp_path, monkeypatch):
         assert res["ok"] is True
         assert synced["hid"] == "51"
         assert eng.state["hero_id"] == "51"
+        core_sets = [frozenset(b["items"]) for b in synced["blocks"] if b["type"].startswith(("当前方案", "可选流派", "其他核心路线"))]
+        assert len(core_sets) == len(set(core_sets))
     finally:
         eng.stop()
 
@@ -397,6 +400,55 @@ def test_trap_items_and_auto_plan_switch_on_selected_augment():
     assert "3118" in trap_ids or "4005" in trap_ids
     extra = buildview.extra_lines(d, None)
     assert any("陷阱装备" in ln for ln in extra)
+
+
+def test_hero_combos_overlay_and_trap_warning():
+    QtWidgets = pytest.importorskip("PySide6.QtWidgets")
+    app = QtWidgets.QApplication.instance() or QtWidgets.QApplication([])
+    from lolhex.ui import buildview
+    from lolhex.ui.overlay import BadgeLayer
+
+    combos = counter.load_hero_combos()
+    assert len(combos) >= 90
+    assert "蒸汽机器人" in combos and "德玛西亚之力" in combos
+
+    store = _fake_store()
+    store.heroes = {
+        "53": {"id": "53", "name": "布里茨", "nick": "蒸汽机器人"},
+        "86": {"id": "86", "name": "盖伦", "nick": "德玛西亚之力"},
+    }
+    store.augments["1029"] = {"name": "虚幻武器", "rarity": "gold", "desc": ""}
+
+    bc = counter.hero_combos_for_hero(store, "53")
+    assert any(c["aug"] == "虚幻武器" and c["tier"] == "S+" for c in bc)
+    extra = buildview.extra_lines({"hero_combos": bc}, None)
+    assert any("英雄专属组合" in ln for ln in extra)
+
+    ev_blitz = recommend.evaluate(store, "53", ["1029", "1007", "1041"])
+    assert ev_blitz["slots"][0].get("hero_combo", {}).get("tier") == "S+"
+
+    ev_garen = recommend.evaluate(store, "86", ["1048", "1007", "1041"])
+    assert ev_garen["slots"][0].get("hero_combo", {}).get("is_trap") is True
+
+    badges = BadgeLayer()
+    badges.target_h = 1080
+    snap_b = {
+        "evaluation": ev_blitz,
+        "offer": {"boxes": [(100, 300, 300, 360), (400, 300, 600, 360), (700, 300, 900, 360)]},
+        "settings": {"show_winrate": True, "badge_position": "top"},
+    }
+    lines_b = badges._badge_layout(snap_b)[0][3]
+    assert any(ln.startswith("🔥 S+") for ln in lines_b)
+
+    snap_g = {
+        "evaluation": ev_garen,
+        "offer": {"boxes": [(100, 300, 300, 360), (400, 300, 600, 360), (700, 300, 900, 360)]},
+        "settings": {"show_winrate": True, "badge_position": "top"},
+    }
+    lines_g = badges._badge_layout(snap_g)[0][3]
+    assert any(ln.startswith("⚠ 英雄陷阱：") for ln in lines_g)
+    badges.deleteLater()
+    app.processEvents()
 
 
 @pytest.mark.source

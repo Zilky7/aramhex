@@ -1387,3 +1387,96 @@ def offer_plan_match(active_plan: dict[str, Any] | None, augment_id: str | None)
     if any(str(a.get("id")) == aid for a in (active_plan.get("avoid_augments") or [])):
         return f"⚠ 避坑（{title}）"
     return None
+
+
+@lru_cache(maxsize=1)
+def load_hero_combos() -> dict[str, list[dict[str, Any]]]:
+    """加载英雄专属海克斯组合库（hero_combos.json，源自 arammayhem.com/zh-cn/combo）。"""
+    path = _DATA_DIR / "hero_combos.json"
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        heroes = data.get("heroes") if isinstance(data, dict) else None
+        return heroes if isinstance(heroes, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _norm_aug_title(name: str) -> str:
+    s = str(name or "").strip()
+    if s.startswith("任务："):
+        s = s[3:].strip()
+    return s.replace(" ", "").lower()
+
+
+def hero_combos_for_hero(store: Any, hero_id: str | None) -> list[dict[str, Any]]:
+    """返回当前英雄的专属海克斯机制组合与陷阱提示列表。"""
+    if not hero_id:
+        return []
+    hid = str(hero_id)
+    combos_map = load_hero_combos()
+    if not combos_map:
+        return []
+    heroes = getattr(store, "heroes", None) or {}
+    h = heroes.get(hid) or {}
+    keys = [k for k in (h.get("nick"), h.get("name"), hid) if k]
+    raw_list: list[dict[str, Any]] | None = None
+    for k in keys:
+        if k in combos_map:
+            raw_list = combos_map[k]
+            break
+    if raw_list is None and hasattr(store, "resolve_hero"):
+        for k, v in combos_map.items():
+            if store.resolve_hero(k) == hid:
+                raw_list = v
+                break
+    if not raw_list:
+        return []
+
+    augs_dict = getattr(store, "augments", None) or {}
+    name_to_id: dict[str, str] = {}
+    for aid, meta in augs_dict.items():
+        nm = _norm_aug_title((meta or {}).get("name") or "")
+        if nm:
+            name_to_id.setdefault(nm, str(aid))
+
+    out: list[dict[str, Any]] = []
+    for entry in raw_list:
+        if not isinstance(entry, dict):
+            continue
+        aug = str(entry.get("aug") or "").strip()
+        if not aug:
+            continue
+        aid = name_to_id.get(_norm_aug_title(aug))
+        icon = (augs_dict.get(aid) or {}).get("icon") if aid else None
+        out.append({
+            "aug": aug,
+            "augment_id": aid,
+            "icon": icon,
+            "tier": str(entry.get("tier") or ""),
+            "tag": str(entry.get("tag") or ""),
+            "is_trap": bool(entry.get("is_trap")),
+            "desc": str(entry.get("desc") or "").strip(),
+        })
+    return out
+
+
+def hero_combo_for_slot(
+    store: Any,
+    hero_id: str | None,
+    augment_id: str | None,
+    aug_name: str = "",
+) -> dict[str, Any] | None:
+    """检查当前候选海克斯是否命中该英雄的专属组合或专属陷阱。"""
+    if not hero_id or (not augment_id and not aug_name):
+        return None
+    combos = hero_combos_for_hero(store, hero_id)
+    if not combos:
+        return None
+    sid = str(augment_id or "").strip()
+    norm_nm = _norm_aug_title(aug_name)
+    for c in combos:
+        if sid and c.get("augment_id") == sid:
+            return c
+        if norm_nm and _norm_aug_title(c.get("aug") or "") == norm_nm:
+            return c
+    return None

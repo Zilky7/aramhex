@@ -415,14 +415,34 @@ class Engine:
         shoes = builds.get("shoes") or []
         if shoes:
             blocks.append({"type": "鞋子推荐", "items": [x["item"]["id"] for x in shoes[:3] if x.get("item")]})
+        seen_core_sets: list[frozenset[str]] = []
         active_plan = d.get("active_plan")
         if active_plan and active_plan.get("core_items"):
-            blocks.append({
-                "type": f"当前方案：{active_plan.get('title') or '推荐流派'}",
-                "items": [x["id"] for x in active_plan["core_items"] if x.get("id")],
-            })
-        for idx, core in enumerate((builds.get("core") or [])[:3], 1):
-            blocks.append({"type": f"核心三件 #{idx}", "items": [x["id"] for x in core.get("items") or []]})
+            ids = [str(x["id"]) for x in active_plan["core_items"] if x.get("id")]
+            if ids:
+                seen_core_sets.append(frozenset(ids))
+                blocks.append({
+                    "type": f"当前方案：{active_plan.get('title') or '推荐流派'}",
+                    "items": ids,
+                })
+        for p in (d.get("plans") or []):
+            if active_plan and p.get("key") == active_plan.get("key"):
+                continue
+            ids = [str(x["id"]) for x in (p.get("core_items") or []) if x.get("id")]
+            if ids and frozenset(ids) not in seen_core_sets:
+                seen_core_sets.append(frozenset(ids))
+                blocks.append({
+                    "type": f"可选流派：{p.get('title') or '备选流派'}",
+                    "items": ids,
+                })
+        core_idx = 0
+        for core in (builds.get("core") or [])[:3]:
+            ids = [str(x["id"]) for x in (core.get("items") or []) if x.get("id")]
+            if not ids or frozenset(ids) in seen_core_sets:
+                continue
+            seen_core_sets.append(frozenset(ids))
+            core_idx += 1
+            blocks.append({"type": f"其他核心路线 #{core_idx}", "items": ids})
         aug_items = d.get("augment_linked_items") or []
         if aug_items:
             blocks.append({"type": "已选海克斯联动装备", "items": [x["id"] for x in aug_items]})
@@ -696,7 +716,7 @@ class Engine:
         self._set(lcu_status=status)
 
     def _poll_lcu_champ_select(self) -> None:
-        """选人阶段通过 LCU 实时同步当前英雄，并在已有托管装备组时自动更新商店出装，避免沿用上一把的旧英雄。"""
+        """选人阶段通过 LCU 实时同步当前英雄，并默认自动导入当前英雄商店装备组（换英雄也会自动刷新）。"""
         now = time.monotonic()
         if now - getattr(self, "_last_lcu_cs_poll", 0.0) < 2.0:
             return
@@ -716,13 +736,9 @@ class Engine:
             self._set_hero_auto(hid, "lcu")
             self._set(hero_candidates=[])
         if getattr(self, "_last_synced_lcu_hero", None) != hid:
-            has_fn = getattr(cli, "has_managed_item_set", None)
-            if getattr(self, "_lcu_has_managed_sets", None) is None and callable(has_fn):
-                self._lcu_has_managed_sets = has_fn()
-            if self._lcu_has_managed_sets:
-                res = self.sync_item_sets_to_lcu(hid)
-                if res.get("ok"):
-                    self._last_synced_lcu_hero = hid
+            res = self.sync_item_sets_to_lcu(hid)
+            if res.get("ok"):
+                self._last_synced_lcu_hero = hid
 
     def _set_hero_auto(self, hid: str, source: str) -> None:
         if self.state["hero_id"] != hid:

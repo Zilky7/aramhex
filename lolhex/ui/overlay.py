@@ -341,18 +341,26 @@ class BadgeLayer(_Layer):
                 meta.append(r["archetypes"][0])
             if meta:
                 lines.append(" · ".join(meta))
-            tags = [x for x in (r.get("fit_tag"), r.get("meta_tag"), r.get("timing_tag")) if x]
-            if tags:
-                lines.append(" · ".join(tags))
-            if r.get("synergy_best"):
+            # 选卡浮窗保持极简：每张卡只显示最关键的 1 条高亮提示（陷阱 > 英雄组合 > 流派/已选联动 > 联动装备）
+            h_combo = r.get("hero_combo")
+            linked = r.get("linked_items") or []
+            if h_combo and h_combo.get("is_trap"):
+                desc = str(h_combo.get("desc") or "").strip()
+                short_desc = desc if len(desc) <= 20 else (desc[:19] + "…")
+                lines.append(f"⚠ 英雄陷阱：{short_desc}" if short_desc else "⚠ 英雄陷阱：勿拿")
+            elif h_combo:
+                desc = str(h_combo.get("desc") or "").strip()
+                short_desc = desc if len(desc) <= 20 else (desc[:19] + "…")
+                tag_s = f"{h_combo.get('tier') or ''}{h_combo.get('tag') or ''}".strip() or "组合"
+                lines.append(f"🔥 {tag_s}：{short_desc}" if short_desc else f"🔥 英雄组合[{tag_s}]")
+            elif r.get("synergy_best"):
                 why = r.get("synergy") or r.get("plan_match") or r.get("matched_archetype") or ""
                 lines.append(f"★ 流派推荐 · {why}" if why else "★ 流派推荐")
             elif r.get("synergy"):
                 lines.append(f"⚡ {r['synergy']}")
             elif r.get("plan_match"):
                 lines.append(f"🎯 {r['plan_match']}")
-            linked = r.get("linked_items") or []
-            if linked and not r.get("item_hint"):
+            elif linked and not r.get("item_hint"):
                 badge_prefix = linked[0].get("trigger_badge") or "🔗联动"
                 names = "、".join(x["name"] for x in linked[:3] if x.get("name"))
                 if names:
@@ -414,7 +422,7 @@ class BadgeLayer(_Layer):
                     p.setPen(QColor(245, 197, 66))
                 elif ln.startswith(("强适配", "💎 冷门黑马", "⏰ 前期必拿")):
                     p.setPen(QColor(95, 211, 141))
-                elif ln.startswith(("不适配", "⚠ 热门偏弱", "⏰ 偏晚慎拿")):
+                elif ln.startswith(("不适配", "⚠ 热门偏弱", "⏰ 偏晚慎拿", "⚠ 英雄陷阱")):
                     p.setPen(QColor(255, 122, 107))
                 else:
                     p.setPen(QColor(225, 228, 235))
@@ -1260,25 +1268,8 @@ class ControlPanel(QWidget):
             ]
             parts.append("<b>已选海克斯</b>　" + "　".join(chips) + "　<a href='clear_augs' style='color:#8b93a7'>清空</a>")
         if d:
-            parts.extend(buildview.lines(d, self.engine.icons, show_win, size=22, compact=True))
-            parts.extend(buildview.extra_lines(d, self.engine.icons, tips=snap.get("tips"), size=22))
-            sk = buildview.skills_line(d, show_win)
-            if sk:
-                parts.append(sk)
             sel_ids = {str(a.get("id")) for a in sel_augs if a.get("id")}
-            top = [a for a in d.get("augments", []) if a.get("delta") is not None and a.get("sample") != "low"]
-            top.sort(key=lambda a: -a["delta"])
-            if top:
-                aug_parts = []
-                for a in top[:5]:
-                    aid = str(a.get("id") or "")
-                    txt = f"{escape(str(a['name']))}({a['delta']:+.1f})"
-                    if aid and aid not in sel_ids:
-                        txt += f"<a href='pick_aug:{escape(aid)}' style='color:#62a8ff'>+</a>"
-                    elif aid in sel_ids:
-                        txt = f"<span style='color:#e7c35a'>{txt}✓</span>"
-                    aug_parts.append(txt)
-                parts.append("推荐海克斯：" + "、".join(aug_parts))
+            parts.extend(buildview.clean_hero_lines(d, self.engine.icons, show_win, size=22, sel_ids=sel_ids, compact=True))
         if getattr(self, "_sync_msg", ""):
             parts.append(f"<span style='color:#5fd38d'>{escape(self._sync_msg)}</span>")
         if snap.get("vision", {}).get("blank"):

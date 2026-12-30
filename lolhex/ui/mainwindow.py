@@ -1529,24 +1529,10 @@ class MainWindow(QMainWindow):
                 for a in sel_augs
             ]
             out.append("<b>本局已选海克斯</b>　" + "　".join(chips) + "　<a href='clear_augs' style='color:#777'>清空</a>")
-        out.extend(buildview.lines(d, self.engine.icons, show_win, size=28))
-        out.extend(buildview.extra_lines(d, self.engine.icons, tips=self.engine.snapshot().get("tips"), size=24))
-        sk = buildview.skills_line(d, show_win)
-        if sk:
-            out.append(sk)
-        sel_ids = {str(a.get("id")) for a in (sel_augs or [])}
-        top = [a for a in d.get("augments", []) if a.get("delta") is not None and a.get("sample") != "low"]
-        top.sort(key=lambda a: -a["delta"])
-        if top:
-            out.append("<b>推荐海克斯</b> <span style='color:#777'>（点击「+已选」可按流派联动推荐后续海克斯与装备）</span>")
-            for a in top[:8]:
-                aid = str(a.get("id") or "")
-                action = ("<span style='color:#b8860b'>[已选]</span>" if aid in sel_ids
-                          else f"<a href='pick_aug:{escape(aid)}' style='color:#3b7dd8'>+已选</a>") if aid else ""
-                out.append(f"　{a['name']} <span style='color:#777'>{RARITY_CN.get(a.get('rarity'), '')}"
-                           f" {a.get('tier') or ''}</span> <b style='color:#2e9d5b'>{a['delta']:+.1f}</b> {action}")
+        sel_ids = {str(a.get("id")) for a in (sel_augs or []) if a.get("id")}
+        out.extend(buildview.clean_hero_lines(d, self.engine.icons, show_win, size=26, sel_ids=sel_ids, compact=False))
         # 每行一段、留点间距：图标行直接换行会上下贴在一起
-        return "".join(f"<p style='margin:0 0 5px 0'>{line}</p>" for line in out)
+        return "".join(f"<p style='margin:0 0 6px 0'>{line}</p>" for line in out)
 
     def _render_offer(self, ev, show_win, pending=None):
         if not ev:
@@ -1605,6 +1591,14 @@ class MainWindow(QMainWindow):
                 names = "、".join(escape(str(x["name"])) for x in r["item_hint"]["items"][:3] if x.get("name"))
                 if names:
                     lines.append(f"<span style='color:#b8860b'><b>🔗联动</b>：{names}</span>")
+            h_combo = r.get("hero_combo")
+            if h_combo:
+                desc = escape(str(h_combo.get("desc") or "").strip()[:36])
+                if h_combo.get("is_trap"):
+                    lines.append(f"<span style='color:#d0533f'><b>⚠ 英雄陷阱</b>：{desc}</span>")
+                else:
+                    tag_s = escape(f"{h_combo.get('tier') or ''}{h_combo.get('tag') or ''}".strip() or "组合")
+                    lines.append(f"<span style='color:#d97706'><b>🔥 组合[{tag_s}]</b>：{desc}</span>")
             if r["verdict"] == "nodata":
                 note = recommend.NEW_NOTE if r.get("basis") == "new" else recommend.NODATA_NOTE
                 lines.append(f"<span style='color:#777'>{note}</span>")

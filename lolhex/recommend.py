@@ -246,7 +246,7 @@ def evaluate(
             meta = {**meta, "name": chinese_augment_name(aid) or aid}
         r.update(name=display_name(aid, meta.get("name", aid)), rarity=meta.get("rarity"), icon=meta.get("icon"),
                  desc=meta.get("desc", ""))
-        from .counter import augment_item_recommendations, evaluate_slot_synergy
+        from .counter import augment_item_recommendations, evaluate_slot_synergy, hero_combo_for_slot
         syn_info = evaluate_slot_synergy(store, selected_augments, active_plan, aid)
         if syn_info["archetypes"]:
             r["archetypes"] = syn_info["archetypes"]
@@ -279,6 +279,11 @@ def evaluate(
                 for x in linked_items[:3]
             ]
             r["reasons"].append("联动装备：" + "、".join(x["name"] for x in linked_items[:3]))
+        h_combo = hero_combo_for_slot(store, hero_id, aid, r.get("name") or "")
+        if h_combo:
+            r["hero_combo"] = h_combo
+            prefix = "英雄陷阱" if h_combo.get("is_trap") else f"英雄组合[{h_combo.get('tier', '')}{h_combo.get('tag', '')}]"
+            r["reasons"].append(f"{prefix}：{h_combo.get('desc') or h_combo.get('aug')}")
         if aid in excluded:
             r.update(verdict="nodata", basis="excluded")
             r["reasons"].append(NODATA_NOTE)

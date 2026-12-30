@@ -136,6 +136,7 @@ def hero_panel(
     if active_plan is None:
         active_plan = plans[0] if plans else None
     trap_items = counter.evaluate_trap_items(store, hid)
+    hero_combos = counter.hero_combos_for_hero(store, hid)
     augment_synergies = counter.recommend_augment_synergies(store, augs, selected_augments)
     augment_linked_items = []
     item_trigger_tags = {}
@@ -179,5 +180,6 @@ def hero_panel(
         "item_trigger_tags": item_trigger_tags,
         "counter_items": counter_items,
         "trap_items": trap_items,
+        "hero_combos": hero_combos,
         "purchase_progress": purchase_progress,
     }
